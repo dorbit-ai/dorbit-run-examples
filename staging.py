@@ -86,7 +86,7 @@ def main(argv=None):
             minimum = f" This lease needs at least USD {match[1]}." if match else ""
             hint = (
                 f"The USD 0.80 total cap cannot cover this request.{minimum} "
-                "Preview with a lower hourly cap or wait for cheaper supply."
+                "Preview with a lower hourly cap. Waiting alone does not reduce the reservation."
             )
         elif args.action == "wait":
             hint = f"Resume with python staging.py wait {args.run_id}. Waiting does not cancel the Run."

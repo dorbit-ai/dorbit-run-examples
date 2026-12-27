@@ -52,7 +52,7 @@ For example, if the lowest price observed was USD 1.534348/hour and USD 1.54/hou
 python staging.py preview --provider runpod --max-hourly-usd 1.54
 ```
 
-To use the new cap for a paid Run, pass the same options to `submit` with a fresh trial ID. The USD 0.80 total limit still applies. If a higher hourly cap would require a reservation above that total, the preview reports `no_affordable_plan`. Lower the hourly cap or wait for cheaper offers. If the preview has no choices, wait and preview again or try another provider.
+To use the new cap for a paid Run, pass the same options to `submit` with a fresh trial ID. The USD 0.80 total limit still applies. If a higher hourly cap would require a reservation above that total, the preview reports `no_affordable_plan`. Lower the hourly cap to reduce the required reservation. Waiting alone will not change this limit. If the preview has no choices, wait and preview again or try another provider.
 
 Each trial number saves a UUID under `results/ids`. To recover, repeat `init` with the same number and use `wait`. On a submission transport error, retry with the original ID and identical arguments. For a new paid run, choose a new number. By default `wait` polls for up to one hour and retries temporary connection failures. Change the local limit with `--timeout 600`. Stopping `wait` leaves the Run active. Resume with the same ID. `submit_to_verified_fetch_s` measures time through local verification and includes time spent away before resuming. Use `python pilot.py status "$REPEAT"` for details or `python pilot.py cancel "$REPEAT"` to request cancellation, then check cleanup and billing.
 
