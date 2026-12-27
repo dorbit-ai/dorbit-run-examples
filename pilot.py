@@ -20,8 +20,9 @@ from sample import guard
 
 ROOT = Path(__file__).resolve().parent
 EXPECTED = json.loads((ROOT / "inputs.json").read_text())
-CASES = ("timed", "smoke", "stable", "economy", "budget", "shared", "parallel", "dual")
+CASES = ("timed", "smoke", "stable", "economy", "budget", "shared", "parallel", "dual", "pool")
 RATES = ("0.0003", "0.00015")
+POOL_RATES = (*RATES, "0.0002", "0.00025", "0.0001")
 PYTHON = "/opt/conda/bin/python3"
 IMAGE = "docker.io/dorbitai/run-base@sha256:acad64e2a6829612b85bdf66b9d8bd0aabfee5bfbcf09a4d00f39f254766fbc9"
 
@@ -91,15 +92,15 @@ def workload(case, iterations, image=IMAGE):
             "results",
         ]
 
-    dual = case == "dual"
-    pair = case in ("shared", "parallel", "dual")
+    dual = case in ("dual", "pool")
+    rates = POOL_RATES if case == "pool" else RATES if case in ("shared", "parallel", "dual") else RATES[:1]
     return {
         "name": condition(case, iterations, image),
         "project": ROOT / "sample",
         "runtime_image": image,
         "inputs": generated,
         "setup": [PYTHON, "-B", "setup_guard.py"],
-        "commands": [command(rate) for rate in (RATES if pair else RATES[:1])],
+        "commands": [command(rate) for rate in rates],
         "outputs": ["results/"],
         "expected_seconds": 10800 if case in ("economy", "budget") else 300,
         "models": ["RTX5090_PCIE_32GB"],
@@ -119,6 +120,7 @@ def workload(case, iterations, image=IMAGE):
             "budget": "2.80",
             "parallel": "1.50",
             "dual": "1.00",
+            "pool": "1.50",
         }.get(case, "0.80"),
     }
 
@@ -256,6 +258,12 @@ def fetch(run, index=None):
     )
     items = status.get("items", [])
     expected = 2 if case in ("shared", "parallel") else 1
+    rates = POOL_RATES if case == "pool" else RATES
+    task_count = len(rates) if case in ("pool", "dual") else 1
+    allowed = {"setup-id.txt"} | {
+        filename for task in range(task_count)
+        for filename in (f"metrics-{task}.json", f"policy-{task}.f32")
+    }
     indices = [index] if index is not None else range(max(len(items), expected))
     good = True
     proofs = {}
@@ -271,10 +279,7 @@ def fetch(run, index=None):
             for path, content in data.items():
                 key = path.removeprefix("results/")
                 if (
-                    not re.fullmatch(
-                        r"metrics-[01]\.json|policy-[01]\.f32|setup-id\.txt", key
-                    )
-                    or key in files
+                    key not in allowed or key in files
                 ):
                     print(f"Skipped unexpected file for job {i}.")
                     good = False
@@ -306,8 +311,8 @@ def fetch(run, index=None):
         except (ValueError, KeyError):
             print(f"Missing or invalid setup ID for job {i}.")
             good = False
-        for task in range(2 if case == "dual" else 1):
-            rate = RATES[task if case == "dual" else i]
+        for task in range(task_count):
+            rate = rates[task if task_count > 1 else i]
             try:
                 if case == "timed":
                     count = verify_timed(files, task, rate)

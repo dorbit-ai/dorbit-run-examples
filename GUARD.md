@@ -80,6 +80,7 @@ Use the same status and fetch commands as above. Job 0 uses learning rate 0.0003
 | shared | Two rates, one job at a time, reuse when possible | $0.80 |
 | parallel | Two rates, up to two concurrent jobs when affordable | $1.50 |
 | dual | Two rates on two GPUs of one host, one setup and one working directory | $1.00 |
+| pool | Five rates on two GPUs of one host. Each free GPU takes the next rate | $1.50 |
 | timed | Train for at least 300 seconds, finishing the current iteration | $0.80 |
 | budget | 30 iterations by default, plan for three hours and favor fast startup at up to USD 0.85 per hour | $2.80 |
 | economy | 30 iterations by default, plan for three hours and allow no premium over the lowest eligible estimate | $2.80 |
@@ -149,8 +150,9 @@ Use these fields with `runs.preview` and `runs.submit` in your own Python job. T
 ### Limit startup candidates and concurrent work
 
 - `max_launch_width` (1–3) caps simultaneous Vast startup candidates **per new lease**. The server can set a lower limit. Price, supply and compatibility can further reduce the actual width. Preview reports `launch_width`. Later replacements or startup retries can increase the total number of contracts over time. A retained lease can start another job with no new candidates.
-- `max_parallel` (1–3) caps concurrent **independent jobs** in one Run. For example, `max_parallel=1` and `max_launch_width=3` run jobs sequentially while allowing up to three candidates for a new lease. Check `budget_parallelism` and `reuse_estimate` in preview.
+- `max_parallel` (1–4) caps concurrent **independent jobs** in one Run. For example, `max_parallel=1` and `max_launch_width=3` run jobs sequentially while allowing up to three candidates for a new lease. Check `budget_parallelism` and `reuse_estimate` in preview.
 - `gpu_count=2` with two commands runs both tasks on the selected machine in one job, with one setup. The selected host receives the project and inputs for that attempt.
+- The `pool` example requires a server with shared queues. Check for `command_parallelism` in a regular preview, then try `python pilot.py preview --case pool`. Five commands on two GPUs give `command_parallelism=2` and `estimated_waves=3`. Dorbit budgets 900 seconds of work on the shared lease. It starts another command as soon as one GPU is free. Use `--case pool` for both `init` and `submit` to run this paid example. The default total limit is USD 1.50. One job holds all five commands, so fetch job 0. The task index in `metrics-4.json` refers to the fifth rate even if it finished early.
 
 ### Inputs, outputs and checkpoints
 

@@ -441,3 +441,20 @@ def test_timed_guard_checks_an_actual_five_minute_training_loop():
 def test_invalid_timed_metrics_are_unverified(data):
     with pytest.raises(ValueError, match="five-minute"):
         pilot.verify_timed({"metrics-0.json": data}, 0, "0.0003")
+
+
+def test_five_rates_on_two_gpus_verify_by_task_index():
+    job = pilot.workload("pool", 30)
+    assert job["gpu_count"] == 2 and len(job["commands"]) == 5
+    token = uuid4()
+    files = {}
+    for task in (2, 0, 3, 4, 1):
+        cmd = job["commands"][task]
+        rate = cmd[cmd.index("--learning-rate") + 1]
+        assert rate == pilot.POOL_RATES[task]
+        files.update(outputs(float(rate), task=task, setup=token))
+    run = Run([files], name="guard-pool-30")
+    assert pilot.fetch(run) == 0
+    assert (run.folder(0) / "policy-4.f32").is_file()
+    del files["results/metrics-3.json"]
+    assert pilot.fetch(Run([files], name="guard-pool-30")) == 1
