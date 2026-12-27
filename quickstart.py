@@ -17,7 +17,7 @@ def job():
         command=["python", "-u", "train.py"],
         inputs={"train.py": Path(__file__).with_name("train.py").read_bytes()},
         outputs=["result.json"],
-        image="dorbitai/run-base:pytorch-2.8.0-cu128-r1",
+        image="dorbitai/run-base:pytorch-2.8.0-cu128-r2",
         expected_seconds=300,
         min_disk_gib=32,
         max_hourly_usd="1.50",

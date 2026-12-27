@@ -1,0 +1,86 @@
+# Verify a provider staging hit
+
+Run the same small training job on fresh leases. The example adds a deterministic 64 MiB file to the [Guard workload](GUARD.md) to measure transfer time. Setup checks its SHA-256 on every lease. The optimizer uses the original Guard inputs. No private data, model download or local GPU is needed.
+
+Complete [setup and dev access](README.md#setup) first. Ask your Dorbit contact to enable provider staging for your account. Dorbit allocates each volume to a single account and dataset. Jobs with that volume mounted can read and modify its contents. The original Guard benchmark keeps its original image. This comparison uses the storage-aware `guard-sm120-cu128-r2` image pinned by digest in [staging.py](staging.py).
+
+Dorbit chooses a location for each Run. A hit is not guaranteed. Your control and repeats may land in different locations. The [reported measurements](https://dorbit-ai.github.io/dorbit-run-examples/#provider-staging) compare full transfers and hits at the same locations.
+
+## Preview for free
+
+```bash
+python staging.py preview
+```
+
+Check `staging.eligible_bytes`, `staging.available_copies` and the cost estimate. Zero eligible bytes means the deployment, account or workload cannot stage this input. Zero available copies is expected before the first write. Preview does not create a volume.
+
+## Run a control and two repeats
+
+Each `submit` requests a new paid Run with an hourly cap of USD 1.50 and a total cap of USD 0.80. The three Runs together have a USD 2.40 compute limit. There is no storage charge during this trial. Run each block separately and wait for completion before requesting the next lease.
+
+**1. Transfer all inputs to the GPU.** Ordinary reuse of the upload to Dorbit stays enabled throughout the comparison.
+
+```bash
+CONTROL=$(python staging.py init 1) &&
+python staging.py submit "$CONTROL" --no-staging &&
+python staging.py wait "$CONTROL"
+```
+
+**2. Request a one-hour copy.** Expect `seeded` when the GPU can attach a new volume. An existing copy may already yield a hit.
+
+```bash
+FIRST=$(python staging.py init 2) &&
+python staging.py submit "$FIRST" --retention 3600 &&
+python staging.py wait "$FIRST"
+```
+
+**3. Reuse the same large files on a new lease.** Look for `cache_outcome: hit` and `verified_cache_bytes`. A different location may seed another copy.
+
+```bash
+REPEAT=$(python staging.py init 3) &&
+python staging.py submit "$REPEAT" --retention 3600 &&
+python staging.py wait "$REPEAT"
+```
+
+The default provider is Vast. To compare RunPod instead, add `--provider runpod` to preview and every submit, using fresh trial numbers. Availability varies. A missing or busy volume can trigger an ordinary transfer. A hit saves input transfer time. GPU acquisition and image startup can still dominate.
+
+Each trial number saves a UUID under `results/ids`. To recover, repeat `init` with the same number and use `wait`. On a submission transport error, retry with the original ID and identical arguments. For a new paid run, choose a new number. Stopping `wait` leaves the Run active. Use `python pilot.py status "$REPEAT"` for details or `python pilot.py cancel "$REPEAT"` to request cancellation, then check cleanup and billing.
+
+## Inspect and remove a dataset
+
+```bash
+python staging.py list
+```
+
+Find `staging_id` in the training result or inventory. The ID covers the matching large files across locations and projects in your account. Remove only that dataset by replacing the placeholder below with its UUID. A Run ID is a different identifier.
+
+```bash
+python staging.py delete STAGING_UUID
+python staging.py list
+```
+
+New uses stop immediately. Deletion waits for attached GPUs to be released. Poll the list until the ID disappears. Ordinary project uploads, results and checkpoints expire independently.
+
+## Adapt your own job
+
+```python
+import os
+from dorbit import Client
+
+runs = Client("https://dev.dorbit.ai/api/compute/v1", os.environ["DORBIT_API_KEY"]).runs
+job = dict(
+    project="./my-project",
+    image="dorbitai/run-base:pytorch-2.8.0-cu128-r2",
+    command=["python", "train.py"],
+    expected_seconds=300,
+    max_hourly_usd="1.50",
+    max_total_usd="0.80",
+    staging=True,
+    staging_retention_seconds=3600,
+)
+print(runs.preview(**job)["staging"])
+```
+
+Use only non-sensitive inputs. Files of at least 1 MiB must total 32 MiB or more. The current project limit is 320 MiB. Each verified use resets that copy's clock at input preparation. Choose a duration longer than the expected training and idle gap for sequential jobs. A copy may be evicted earlier under storage pressure.
+
+[Measured hit timings](https://dorbit-ai.github.io/dorbit-run-examples/#provider-staging) · [API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/main/MANAGED_RUNS_REFERENCE.md#provider-staging) · [Custom images](image/README.md)

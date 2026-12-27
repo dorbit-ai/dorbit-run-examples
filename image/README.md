@@ -6,10 +6,10 @@ The Dorbit base already includes Python, the GPU stack, the job account and SSH.
 
 | Use case | Docker Hub image |
 |---|---|
-| General training on PyTorch 2.8.0 and CUDA 12.8 | `dorbitai/run-base:pytorch-2.8.0-cu128-r1` |
-| Physics training with MuJoCo 4.2.0, MuJoCo Warp 4.2.0 and Warp 1.20.1 | `dorbitai/run-base:mujoco-4.2.0-cu128-r1` |
+| General training on PyTorch 2.8.0 and CUDA 12.8 | `dorbitai/run-base:pytorch-2.8.0-cu128-r2` |
+| Physics training with MuJoCo 4.2.0, MuJoCo Warp 4.2.0 and Warp 1.20.1 | `dorbitai/run-base:mujoco-4.2.0-cu128-r2` |
 
-The [image list](https://hub.docker.com/r/dorbitai/run-base/tags) also includes `dorbitai/run-base:guard-sm120-cu128-r1` for the optional Guard benchmark. Set `BASE` to that tag if you plan to run `pilot.py` in step 4. Its precompiled kernels target the example on RTX 5090. Your own project can skip step 4 entirely.
+The [image list](https://hub.docker.com/r/dorbitai/run-base/tags) also includes `dorbitai/run-base:guard-sm120-cu128-r2` for the optional Guard benchmark. Set `BASE` to that tag if you plan to run `pilot.py` in step 4. Its precompiled kernels target the example on RTX 5090. Your own project can skip step 4 entirely.
 
 ## 2. Add your packages
 
@@ -18,7 +18,7 @@ From the repository root, edit [image/requirements.txt](requirements.txt). For e
 Build locally. The final step checks the core library versions. The local import check runs under the same user as your job. It does not require a GPU.
 
 ```bash
-BASE=dorbitai/run-base:pytorch-2.8.0-cu128-r1  # change this for MuJoCo or the optional Guard demo
+BASE=dorbitai/run-base:pytorch-2.8.0-cu128-r2  # change this for MuJoCo or the optional Guard demo
 docker buildx build --platform linux/amd64 --load --build-arg DORBIT_BASE="$BASE" \
   -t training-local:dev image
 docker run --rm --platform linux/amd64 --user tenant \
@@ -51,7 +51,7 @@ Save the printed reference, including the digest. Use the same reference on a re
 
 ## 4. Optional Guard benchmark
 
-Only follow this step if you built from `dorbitai/run-base:guard-sm120-cu128-r1`. For the standard bases continue to step 5.
+Only follow this step if you built from `dorbitai/run-base:guard-sm120-cu128-r2`. For the standard bases continue to step 5.
 
 For a private image use `docker.io/your-namespace/training@sha256:<digest>` with your own repository and 64-character build digest. Set `REF` to that full reference before preview and use the same value for init and submit.
 

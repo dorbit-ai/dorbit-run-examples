@@ -9,6 +9,8 @@ Train a small PyTorch model on a remote GPU, disconnect and retrieve the result 
 | [Debug a failed job](GUARD.md#debug-an-intentional-failure-over-ssh) | Read logs and open a temporary SSH session. This example deliberately fails and incurs charges. |
 | [Customize an image](image/README.md) | Extend the Dorbit PyTorch, MuJoCo or Guard base with dependencies. |
 
+[Compare GPU input staging and remove a saved dataset](STAGING.md) · [Guard performance report](https://dorbit-ai.github.io/dorbit-run-examples/)
+
 ## Setup
 
 You can install these examples and run the local tests without any account or API key. The [Python SDK](https://github.com/dorbit-ai/dorbit-sdk) is pinned to a public commit in [requirements.txt](requirements.txt). Python package installation requires Git and internet access.
@@ -28,7 +30,7 @@ python -m pip install -r requirements.txt &&
 python -c 'from dorbit import Client; from importlib.metadata import version; print(version("dorbit"), hasattr(Client, "runs"))'
 ```
 
-Expect `0.2.0a3 True`. To try a local operation, run `python quickstart.py init`. It prints a UUID and saves it under `results/ids/`. Running the same command again returns the same ID. No GPU is rented. You can also run the [offline tests](#offline-tests).
+Expect `0.2.0a4 True`. To try a local operation, run `python quickstart.py init`. It prints a UUID and saves it under `results/ids/`. Running the same command again returns the same ID. No GPU is rented. You can also run the [offline tests](#offline-tests).
 
 ### Configure dev access
 
@@ -90,7 +92,7 @@ To request a stop use `python quickstart.py cancel "$RID"`. Check status until c
 
 ## Reference
 
-[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/f79823a9d529594674008b66e95e486c91401dec/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/f79823a9d529594674008b66e95e486c91401dec/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/f79823a9d529594674008b66e95e486c91401dec/openapi/gpu-lease.openapi.yaml)
+[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/2fd820238c38ae4d2f57fcbc809722211c14e906/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/2fd820238c38ae4d2f57fcbc809722211c14e906/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/2fd820238c38ae4d2f57fcbc809722211c14e906/openapi/gpu-lease.openapi.yaml)
 
 ## Offline tests
 
