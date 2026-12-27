@@ -77,9 +77,9 @@ footer{padding:16px 0 42px;border-top:1px solid var(--line)}footer div{display:f
 </section>
 <p class="method">Each set includes every attempt in submission order, with one upload and nine reuses. Both sets allowed up to three launch candidates. Times include upload when needed, queueing, GPU startup and setup. GPU readiness, training start and first update are separate estimates from worker and application events. Each median is calculated independently.</p>
 <article id="provider-staging" aria-labelledby="cached-title">
-<span class="tag">Separate Guard test · Fresh RTX 5090 leases · Medians</span>
+<span class="tag">Separate Guard test · Fresh RTX 5090 leases</span>
 <h2 id="cached-title">How much time does a staging hit save?</h2>
-<p>We added a 64 MiB test file to Guard and compared full transfers to the GPU with verified reads from nearby storage. On a hit, the worker checked and restored 66.1 MiB of inputs. Only 21.3 KiB of smaller files had to travel to the new host.</p>
+<p>We added a 64 MiB test file to Guard. The charts compare median input preparation times for full transfers and verified reads from nearby storage. On a hit, the worker checked and restored 66.1 MiB of inputs. Only 21.3 KiB of smaller files had to travel to the new host.</p>
 <div class="grid2"><div class="timing"><h3>Vast</h3><span class="tag">8 full transfers · 6 verified hits</span>
 <div class="times"><span>Full transfer</span><span class="scale"><i style="width:46.32%"></i></span><b>9.26s</b></div>
 <div class="times cached"><span>Cache hit</span><span class="scale"><i style="width:7.64%"></i></span><b>1.53s</b></div>
@@ -89,13 +89,27 @@ footer{padding:16px 0 42px;border-top:1px solid var(--line)}footer div{display:f
 <div class="times cached"><span>Cache hit</span><span class="scale"><i style="width:14.37%"></i></span><b>2.87s</b></div>
 <p><strong>16.30s less</strong> to prepare the inputs.</p>
 <p>GPU request to training<br><b>36.81s → 16.85s</b></p></div></div>
-<p><b>GPU startup still matters.</b> On Vast, the hosts in the hit group took longer to come online, which offset most of the transfer savings. We did not isolate whether attaching storage contributed to that delay. On RunPod, the hit group also reached GPU readiness sooner. The end-to-end differences include both effects.</p>
+<p><b>GPU startup still matters.</b> On Vast, GPU readiness was slower in the hit group and median training start was nearly unchanged. We did not isolate whether attaching storage contributed to that delay. On RunPod, the hit group also reached GPU readiness sooner. The end-to-end differences include both effects.</p>
 <details><summary>See timings and test conditions</summary>
-<div class="scroll"><table><thead><tr><th>Provider</th><th>Input path</th><th>GPU ready</th><th>Input prep</th><th>Training start</th><th>First update</th></tr></thead>
+<div class="scroll" tabindex="0" role="region" aria-label="Staging medians"><table><thead><tr><th>Provider</th><th>Input path</th><th>GPU ready</th><th>Input prep</th><th>Training start</th><th>First update</th></tr></thead>
 <tbody><tr><td>Vast</td><td>Full transfer</td><td>28.11s</td><td>9.26s</td><td>43.34s</td><td>43.69s</td></tr><tr><td>Vast</td><td>Verified hit</td><td>38.02s</td><td>1.53s</td><td>43.13s</td><td>43.47s</td></tr><tr><td>RunPod</td><td>Full transfer</td><td>14.22s</td><td>19.17s</td><td>36.81s</td><td>37.14s</td></tr><tr><td>RunPod</td><td>Verified hit</td><td>10.54s</td><td>2.87s</td><td>16.85s</td><td>17.07s</td></tr></tbody></table></div>
-<p>Input prep is a duration. The other times start when the harness requests a GPU from the provider. Each column is a separate median. The same 7 files were available to Dorbit in both groups. The extra file was verified during setup and did not affect model updates.</p>
+<p>Input prep is a duration. The other times start when the harness requests a GPU from the provider. Each column is a separate median. Savings are calculated before rounding. The same 7 files were available to Dorbit in both groups. The extra file was verified during setup and did not affect model updates.</p>
 <p>We used two specific Vast machines and one RunPod data center. A local harness requested a fresh GPU each time and ran the Dorbit storage and training steps. This test used the original Guard image with the mount initialization step applied separately. The updated example image includes that step. Public API transit, queueing and launch races were outside this test.</p>
 <p>The comparison includes completed full transfers and verified hits at those locations. Of 37 attempts, 23 met these conditions. We excluded three initial writes, one control without a matching hit and ten attempts that never reached training. It measures the benefit when a copy is available. It does not predict how often a future job will find one.</p></details>
+<div id="staging-api" style="border-top:1px solid var(--line);padding-top:18px;scroll-margin-top:18px">
+<h3>What happened through the dev API?</h3>
+<p>In a separate test of the published example on Vast, Run 4 restored 66.1 MiB from a saved copy. <b>Input prep took 0.92s</b> and training started within about 21.0s of SDK submission. A full transfer in Run 2 was almost as fast at 0.97s. These individual Runs illustrate how host selection can affect the result.</p>
+<details><summary>All five dev Runs and charges</summary>
+<div class="scroll" tabindex="0" role="region" aria-label="Five dev Runs"><table><thead><tr><th>Run · Input path</th><th>GPU ready</th><th>Input prep</th><th>Training start</th><th>First update</th><th>Charge</th></tr></thead>
+<tbody><tr><td>1 · New copy</td><td>48.52s</td><td>5.71s</td><td>65.98s</td><td>66.85s</td><td>$0.02</td></tr>
+<tr><td>2 · Full transfer</td><td>28.16s</td><td>0.97s</td><td>33.91s</td><td>34.49s</td><td>$0.01</td></tr>
+<tr><td>3 · New copy</td><td>25.59s</td><td>2.89s</td><td>35.16s</td><td>35.68s</td><td>$0.01</td></tr>
+<tr><td>4 · Verified hit</td><td>14.28s</td><td>0.92s</td><td>21.00s</td><td>21.40s</td><td>$0.01</td></tr>
+<tr><td>5 · Staging off</td><td>32.59s</td><td>7.95s</td><td>46.40s</td><td>47.11s</td><td>$0.01</td></tr>
+</tbody></table></div>
+<p>All five Runs verified their outputs. We used the same seven files with the storage-aware image and allowed three launch candidates per Run. Run 1 includes the initial upload to Dorbit and took 23.42s to be accepted. The next four reused that upload. Run 2 fell back to a full transfer to the GPU. Run 5 had provider staging disabled. Host placement and GPU startup varied, so the difference between Runs 4 and 5 cannot be attributed to staging alone.</p>
+<p>Here the clock starts at SDK submission, earlier than the GPU request used in the comparison above. Input prep is a duration in both tests. Training start and first update are upper bounds from the recorded markers. Total charges were $0.06 for compute and $0.00 for storage under the dev trial. We requested one hour of retention and removed both copies early using the dataset ID.</p>
+</details></div>
 <p><a href="https://github.com/dorbit-ai/dorbit-run-examples/blob/main/STAGING.md">Try provider staging</a> · <a href="https://github.com/dorbit-ai/dorbit-sdk/blob/main/MANAGED_RUNS_REFERENCE.md#provider-staging">Set retention or delete a dataset</a></p>
 </article>
 <h2>What else changes the result?</h2>
