@@ -3,6 +3,8 @@
 import argparse
 import hashlib
 import json
+import re
+from decimal import ROUND_CEILING, Decimal
 from uuid import UUID
 
 import httpx
@@ -36,6 +38,12 @@ def workload(*, provider="vast", retention=3600, staging=True):
     return job
 
 
+def hourly_limit(value):
+    if not re.fullmatch(r"(?:0|[1-9][0-9]{0,5})(?:\.[0-9]{1,2})?", value) or Decimal(value) <= 0:
+        raise argparse.ArgumentTypeError("Use a positive USD amount with up to two decimal places")
+    return value
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -45,6 +53,10 @@ def main(argv=None):
         if name == "submit":
             p.add_argument("run_id", type=UUID)
         p.add_argument("--provider", choices=("vast", "runpod"), default="vast")
+        p.add_argument(
+            "--max-hourly-usd", type=hourly_limit, default="1.50",
+            help="Hourly compute cap in USD (default 1.50). The total limit stays at USD 0.80.",
+        )
         group = p.add_mutually_exclusive_group()
         group.add_argument("--no-staging", action="store_true")
         group.add_argument("--retention", type=int, help="Seconds after verified use")
@@ -69,7 +81,14 @@ def main(argv=None):
         return execute(args, parser, runs)
     except (httpx.HTTPError, DorbitError, TimeoutError) as exc:
         label = f"Dorbit {exc.status} {exc.code}" if isinstance(exc, DorbitError) else type(exc).__name__
-        if args.action == "wait":
+        if isinstance(exc, DorbitError) and exc.code == "no_affordable_plan":
+            match = re.search(r"At least USD ([0-9]+(?:\.[0-9]{1,2})?) is required", str(exc))
+            minimum = f" This lease needs at least USD {match[1]}." if match else ""
+            hint = (
+                f"The USD 0.80 total cap cannot cover this request.{minimum} "
+                "Preview with a lower hourly cap or wait for cheaper supply."
+            )
+        elif args.action == "wait":
             hint = f"Resume with python staging.py wait {args.run_id}. Waiting does not cancel the Run."
         elif args.action == "submit":
             hint = f"Check python pilot.py status {args.run_id}. Reuse the same ID and arguments on retry."
@@ -87,11 +106,22 @@ def execute(args, parser, runs):
             retention=args.retention or 3600,
             staging=not args.no_staging,
         )
+        job["max_hourly_usd"] = args.max_hourly_usd
         if args.action == "preview":
             data = runs.preview(**job)
+            observed = data.get("lowest_observed_hourly_usd")
+            if data.get("wait_reason") == "hourly_cap" and observed:
+                limit = Decimal(observed).quantize(Decimal("0.01"), rounding=ROUND_CEILING)
+                data["hint"] = (
+                    f"No match under USD {args.max_hourly_usd}/hour. "
+                    f"Lowest observed: USD {observed}/hour. Supply can change. "
+                    f"Wait or preview with --max-hourly-usd {limit} if within budget. "
+                    "The USD 0.80 total cap can still rule out this price."
+                )
         else:
             print(
-                f"Submitting {args.run_id} with a USD {job['max_total_usd']} limit",
+                f"Submitting {args.run_id} with a USD {job['max_total_usd']} limit "
+                f"and a USD {args.max_hourly_usd}/hour cap",
                 flush=True,
             )
             pilot.stamp(args.run_id, "submit")
