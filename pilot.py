@@ -15,7 +15,7 @@ from uuid import UUID
 import httpx
 from dorbit import Client, DorbitError
 
-from common import DEV, dev_key, directory, ticket
+from common import DEV, dev_key, directory, publish_once, ticket
 from sample import guard
 
 ROOT = Path(__file__).resolve().parent
@@ -125,14 +125,11 @@ def workload(case, iterations, image=IMAGE):
 
 def save(path, data):
     """A repeat fetch can reuse identical bytes, never overwrite another file."""
-    if path.is_symlink():
-        raise ValueError("Refusing a linked result file")
-    try:
-        with path.open("xb") as stream:
-            stream.write(data)
-    except FileExistsError:
+    if not publish_once(path, data):
+        if path.is_symlink():
+            raise ValueError("Refusing a linked result file")
         if not path.is_file() or path.read_bytes() != data:
-            raise ValueError(f"Conflicting local file at {path}") from None
+            raise ValueError(f"Conflicting local file at {path}")
 
 
 def remember(uid, name):
@@ -179,10 +176,9 @@ def clock_path(uid, event):
 def stamp(uid, event):
     """Keep the first local observation even if submission or fetching is retried."""
     try:
-        with clock_path(uid, event).open("x") as file:
-            file.write(f"{time.time()}\n")
-    except FileExistsError:
-        pass
+        path = clock_path(uid, event)
+        if not path.exists():
+            publish_once(path, f"{time.time()}\n".encode())
     except OSError:
         print("Local timing unavailable. Keep your original ID.", file=sys.stderr)
 

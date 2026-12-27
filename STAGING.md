@@ -16,7 +16,7 @@ Check `staging.eligible_bytes`, `staging.available_copies` and the cost estimate
 
 ## Run a control and two repeats
 
-Each `submit` requests a new paid Run with an hourly cap of USD 1.50 and a total cap of USD 0.80. The three Runs together have a USD 2.40 compute limit. There is no storage charge during this trial. Run each block separately and wait for completion before requesting the next lease.
+Each `submit` requests a new paid Run with an hourly cap of USD 1.50 and a total cap of USD 0.80. The three Runs together have a USD 2.40 compute limit. The per-copy storage estimate shows what one retention interval could cost at the maximum rate. Storage is free during the dev trial, so only compute counts toward the cap. A volume can stay attached past expiry until the Run finishes. Run each block separately and wait for completion before requesting the next lease.
 
 **1. Transfer all inputs to the GPU.** Ordinary reuse of the upload to Dorbit stays enabled throughout the comparison.
 
@@ -44,7 +44,7 @@ python staging.py wait "$REPEAT"
 
 The default provider is Vast. To compare RunPod instead, add `--provider runpod` to preview and every submit, using fresh trial numbers. Availability varies. A missing or busy volume can trigger an ordinary transfer. A hit saves input transfer time. GPU acquisition and image startup can still dominate.
 
-Each trial number saves a UUID under `results/ids`. To recover, repeat `init` with the same number and use `wait`. On a submission transport error, retry with the original ID and identical arguments. For a new paid run, choose a new number. Stopping `wait` leaves the Run active. Use `python pilot.py status "$REPEAT"` for details or `python pilot.py cancel "$REPEAT"` to request cancellation, then check cleanup and billing.
+Each trial number saves a UUID under `results/ids`. To recover, repeat `init` with the same number and use `wait`. On a submission transport error, retry with the original ID and identical arguments. For a new paid run, choose a new number. By default `wait` polls for up to one hour and retries temporary connection failures. Change the local limit with `--timeout 600`. Stopping `wait` leaves the Run active. Resume with the same ID. `submit_to_verified_fetch_s` measures time through local verification and includes time spent away before resuming. Use `python pilot.py status "$REPEAT"` for details or `python pilot.py cancel "$REPEAT"` to request cancellation, then check cleanup and billing.
 
 ## Inspect and remove a dataset
 

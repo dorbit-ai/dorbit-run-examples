@@ -20,7 +20,7 @@ git clone https://github.com/dorbit-ai/dorbit-run-examples.git
 cd dorbit-run-examples
 ```
 
-Run `bash` first, change to the directory containing this README and run the following block. Use a fresh virtual environment.
+Run `bash` first, change to the directory containing this README and run the following block. Use a fresh virtual environment. Keep the checkout on a local filesystem that supports hard links. The examples use them to save complete IDs and results without overwriting existing files.
 
 ```bash
 python3 -c 'import sys; sys.exit(0 if sys.version_info[:2] in ((3,11),(3,12)) else "Use Python 3.11 or 3.12")' &&
@@ -30,7 +30,7 @@ python -m pip install -r requirements.txt &&
 python -c 'from dorbit import Client; from importlib.metadata import version; print(version("dorbit"), hasattr(Client, "runs"))'
 ```
 
-Expect `0.2.0a4 True`. To try a local operation, run `python quickstart.py init`. It prints a UUID and saves it under `results/ids/`. Running the same command again returns the same ID. No GPU is rented. You can also run the [offline tests](#offline-tests).
+Expect `0.2.0a5 True`. To try a local operation, run `python quickstart.py init`. It prints a UUID and saves it under `results/ids/`. Running the same command again returns the same ID. No GPU is rented. You can also run the [offline tests](#offline-tests).
 
 ### Configure dev access
 
@@ -92,7 +92,7 @@ To request a stop use `python quickstart.py cancel "$RID"`. Check status until c
 
 ## Reference
 
-[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/2fd820238c38ae4d2f57fcbc809722211c14e906/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/2fd820238c38ae4d2f57fcbc809722211c14e906/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/2fd820238c38ae4d2f57fcbc809722211c14e906/openapi/gpu-lease.openapi.yaml)
+[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/4e602201119bf3b358176b1a3db186f0a7b11d44/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/4e602201119bf3b358176b1a3db186f0a7b11d44/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/4e602201119bf3b358176b1a3db186f0a7b11d44/openapi/gpu-lease.openapi.yaml)
 
 ## Offline tests
 

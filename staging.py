@@ -5,7 +5,8 @@ import hashlib
 import json
 from uuid import UUID
 
-from dorbit import Client
+import httpx
+from dorbit import Client, DorbitError
 
 import pilot
 from common import DEV, dev_key, ticket
@@ -47,7 +48,12 @@ def main(argv=None):
         group = p.add_mutually_exclusive_group()
         group.add_argument("--no-staging", action="store_true")
         group.add_argument("--retention", type=int, help="Seconds after verified use")
-    commands.add_parser("wait").add_argument("run_id", type=UUID)
+    wait = commands.add_parser("wait")
+    wait.add_argument("run_id", type=UUID)
+    wait.add_argument(
+        "--timeout", type=int, default=3600,
+        help="Local waiting limit in seconds. The Run continues after a timeout.",
+    )
     commands.add_parser("list")
     commands.add_parser("delete").add_argument("staging_id", type=UUID)
     args = parser.parse_args(argv)
@@ -56,7 +62,23 @@ def main(argv=None):
             parser.error("Use a positive trial number")
         print(ticket("staging", args.trial))
         return 0
+    if args.action == "wait" and args.timeout < 1:
+        parser.error("Use a positive wait timeout")
     runs = Client(DEV, dev_key(parser), timeout=120).runs
+    try:
+        return execute(args, parser, runs)
+    except (httpx.HTTPError, DorbitError, TimeoutError) as exc:
+        label = f"Dorbit {exc.status} {exc.code}" if isinstance(exc, DorbitError) else type(exc).__name__
+        if args.action == "wait":
+            hint = f"Resume with python staging.py wait {args.run_id}. Waiting does not cancel the Run."
+        elif args.action == "submit":
+            hint = f"Check python pilot.py status {args.run_id}. Reuse the same ID and arguments on retry."
+        else:
+            hint = "Check your connection and account, then retry the same command."
+        raise SystemExit(f"{label}. {hint}") from None
+
+
+def execute(args, parser, runs):
     if args.action in ("submit", "preview"):
         if args.retention is not None and not 60 <= args.retention <= 604800:
             parser.error("Retention must be 60 to 604800 seconds")
@@ -82,7 +104,7 @@ def main(argv=None):
         data = runs.delete_staging(args.staging_id)
     else:
         run = runs.get(args.run_id)
-        status = run.wait()
+        status = run.wait(timeout=args.timeout)
         item = (status.get("items") or [{}])[0]
         data = pilot.timings(run.id, status)
         for key in (
@@ -100,7 +122,8 @@ def main(argv=None):
             return 1
         files = {k.removeprefix("results/"): v for k, v in run.outputs().items()}
         pilot.verify(files, 0, pilot.RATES[0], 30)
-        data["verified"] = True
+        pilot.stamp(run.id, "fetch")
+        data.update(pilot.timings(run.id, status), verified=True)
     print(json.dumps(data, indent=2))
     return 0
 
