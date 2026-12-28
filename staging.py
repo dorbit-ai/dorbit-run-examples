@@ -4,6 +4,9 @@ import argparse
 import hashlib
 import json
 import re
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from decimal import ROUND_CEILING, Decimal
 from uuid import UUID
 
@@ -17,14 +20,11 @@ from common import DEV, dev_key, ticket
 IMAGE = "docker.io/dorbitai/run-base@sha256:0c3aaa177da059a1cf3370f9cdb79b4fae9c5a1d71b1c3be3a95fb755339c8fd"
 
 
-def workload(*, provider="vast", retention=3600, staging=True):
-    job = pilot.workload("smoke", 30, IMAGE)
-    data = hashlib.shake_256(b"staging-guard-workload").digest(64 << 20)
-    job["inputs"]["dataset.bin"] = data
+def _configure(job, digest, *, provider, retention, staging):
     job["setup"] = [
         "sh",
         "-ec",
-        f"echo '{hashlib.sha256(data).hexdigest()}  dataset.bin' | sha256sum -c - && "
+        f"echo '{digest}  dataset.bin' | sha256sum -c - && "
         f"exec {pilot.PYTHON} -B setup_guard.py",
     ]
     job.update(
@@ -36,6 +36,44 @@ def workload(*, provider="vast", retention=3600, staging=True):
     if staging:
         job["staging_retention_seconds"] = retention
     return job
+
+
+def workload(*, provider="vast", retention=3600, staging=True):
+    job = pilot.workload("smoke", 30, IMAGE)
+    data = hashlib.shake_256(b"staging-guard-workload").digest(64 << 20)
+    job["inputs"]["dataset.bin"] = data
+    return _configure(job, hashlib.sha256(data).hexdigest(),
+                      provider=provider, retention=retention, staging=staging)
+
+
+def _write_dataset(path, size_mib):
+    digest = hashlib.sha256()
+    with path.open("xb") as output:
+        for index in range(size_mib):
+            block = hashlib.shake_256(f"guard-input-{index}".encode()).digest(1 << 20)
+            digest.update(block)
+            output.write(block)
+    return digest.hexdigest()
+
+
+@contextmanager
+def prepared(size_mib=64, *, provider="vast", retention=3600, staging=True):
+    """Keep the larger test file on disk until preview or submit returns."""
+    options = dict(provider=provider, retention=retention, staging=staging)
+    if size_mib == 64:
+        yield workload(**options)
+        return
+    job = pilot.workload("smoke", 30, IMAGE)
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        for name in ("guard.py", "guard.xml", "guard-requirements.txt", "setup_guard.py"):
+            source = job["project"] / name
+            if source.is_symlink() or not source.is_file():
+                raise ValueError(f"Restore the sample file {name}")
+            (root / name).write_bytes(source.read_bytes())
+        digest = _write_dataset(root / "dataset.bin", size_mib)
+        job["project"] = root
+        yield _configure(job, digest, **options)
 
 
 def hourly_limit(value):
@@ -57,9 +95,11 @@ def main(argv=None):
             "--max-hourly-usd", type=hourly_limit, default="1.50",
             help="Hourly compute cap in USD (default 1.50). The total limit stays at USD 0.80.",
         )
+        p.add_argument("--size-mib", choices=(64, 512, 1024), type=int, default=64,
+                       help="Synthetic dataset size. Larger tests use temporary disk space.")
         group = p.add_mutually_exclusive_group()
         group.add_argument("--no-staging", action="store_true")
-        group.add_argument("--retention", type=int, help="Seconds after verified use")
+        group.add_argument("--retention", type=int, help="Seconds from submission for a new S3 copy, or from last verified use for a GPU volume")
     wait = commands.add_parser("wait")
     wait.add_argument("run_id", type=UUID)
     wait.add_argument(
@@ -101,33 +141,34 @@ def execute(args, parser, runs):
     if args.action in ("submit", "preview"):
         if args.retention is not None and not 60 <= args.retention <= 604800:
             parser.error("Retention must be 60 to 604800 seconds")
-        job = workload(
+        with prepared(
+            args.size_mib,
             provider=args.provider,
             retention=args.retention or 3600,
             staging=not args.no_staging,
-        )
-        job["max_hourly_usd"] = args.max_hourly_usd
-        if args.action == "preview":
-            data = runs.preview(**job)
-            observed = data.get("lowest_observed_hourly_usd")
-            if data.get("wait_reason") == "hourly_cap" and observed:
-                limit = Decimal(observed).quantize(Decimal("0.01"), rounding=ROUND_CEILING)
-                data["hint"] = (
-                    f"No match under USD {args.max_hourly_usd}/hour. "
-                    f"Lowest observed: USD {observed}/hour. Supply can change. "
-                    f"Wait or preview with --max-hourly-usd {limit} if within budget. "
-                    "The USD 0.80 total cap can still rule out this price."
+        ) as job:
+            job["max_hourly_usd"] = args.max_hourly_usd
+            if args.action == "preview":
+                data = runs.preview(**job)
+                observed = data.get("lowest_observed_hourly_usd")
+                if data.get("wait_reason") == "hourly_cap" and observed:
+                    limit = Decimal(observed).quantize(Decimal("0.01"), rounding=ROUND_CEILING)
+                    data["hint"] = (
+                        f"No match under USD {args.max_hourly_usd}/hour. "
+                        f"Lowest observed: USD {observed}/hour. Supply can change. "
+                        f"Wait or preview with --max-hourly-usd {limit} if within budget. "
+                        "The USD 0.80 total cap can still rule out this price."
+                    )
+            else:
+                print(
+                    f"Submitting {args.run_id} with a USD {job['max_total_usd']} limit "
+                    f"and a USD {args.max_hourly_usd}/hour cap",
+                    flush=True,
                 )
-        else:
-            print(
-                f"Submitting {args.run_id} with a USD {job['max_total_usd']} limit "
-                f"and a USD {args.max_hourly_usd}/hour cap",
-                flush=True,
-            )
-            pilot.stamp(args.run_id, "submit")
-            run = runs.submit(run_id=args.run_id, **job)
-            pilot.stamp(run.id, "accept")
-            data = {"run_id": str(run.id)}
+                pilot.stamp(args.run_id, "submit")
+                run = runs.submit(run_id=args.run_id, **job)
+                pilot.stamp(run.id, "accept")
+                data = {"run_id": str(run.id)}
     elif args.action == "list":
         data = runs.list_staging()
     elif args.action == "delete":
@@ -137,6 +178,7 @@ def execute(args, parser, runs):
         status = run.wait(timeout=args.timeout)
         item = (status.get("items") or [{}])[0]
         data = pilot.timings(run.id, status)
+        data["reused_input_bytes"] = status.get("reused_input_bytes", 0)
         for key in (
             "cache_outcome",
             "verified_cache_bytes",

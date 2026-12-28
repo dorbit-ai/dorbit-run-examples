@@ -154,3 +154,41 @@ def test_expensive_preview_explains_total_limit(monkeypatch):
     monkeypatch.setattr(staging, "Client", lambda *a, **kw: client)
     with pytest.raises(SystemExit, match=r"USD 0.80 total cap.*USD 1.15.*lower hourly cap"):
         staging.main(["preview", "--max-hourly-usd", "5.00"])
+
+
+def test_disk_dataset_is_reproducible_and_removed_after_submission():
+    from pathlib import Path
+
+    fingerprints = []
+    for enabled in (False, True):
+        with staging.prepared(2, staging=enabled) as job:
+            folder = job["project"]
+            assert isinstance(folder, Path) and "dataset.bin" not in job["inputs"]
+            dataset = folder / "dataset.bin"
+            assert dataset.stat().st_size == 2 << 20
+            digest = hashlib.sha256(dataset.read_bytes()).hexdigest()
+            assert digest in job["setup"][-1]
+            fingerprints.append((digest, job["setup"], job["commands"]))
+            assert sorted(p.name for p in folder.iterdir()) == [
+                "dataset.bin", "guard-requirements.txt", "guard.py", "guard.xml", "setup_guard.py"
+            ]
+        assert not folder.exists()
+    assert fingerprints[0] == fingerprints[1]
+
+
+def test_larger_preview_uses_files_and_propagates_retention(monkeypatch):
+    monkeypatch.setenv("DORBIT_API_KEY", "fixture")
+
+    def dataset(path, size_mib):
+        assert size_mib == 512
+        path.write_bytes(b"test")
+        return hashlib.sha256(b"test").hexdigest()
+
+    def preview(**job):
+        assert (job["project"] / "dataset.bin").read_bytes() == b"test"
+        assert job["staging_retention_seconds"] == 7200
+        return {"compatible": 1}
+
+    monkeypatch.setattr(staging, "_write_dataset", dataset)
+    monkeypatch.setattr(staging, "Client", lambda *a, **kw: SimpleNamespace(runs=SimpleNamespace(preview=preview)))
+    assert staging.main(["preview", "--size-mib", "512", "--retention", "7200"]) == 0

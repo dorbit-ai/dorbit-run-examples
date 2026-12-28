@@ -11,7 +11,7 @@ Train a small PyTorch model on a remote GPU, disconnect and retrieve the result 
 | [Recover on another GPU host](recovery.py) | [Resume a counter from a checkpoint](#recover-on-another-gpu-host) after a confirmed host loss. |
 | [Customize an image](image/README.md) | Extend the Dorbit PyTorch, MuJoCo or Guard base with dependencies. |
 
-[Compare GPU input staging and remove a saved dataset](STAGING.md) · [Guard performance report](https://dorbit-ai.github.io/dorbit-run-examples/)
+[Reuse S3 uploads and GPU data, compare training start and remove a dataset](STAGING.md) · [Guard performance report](https://dorbit-ai.github.io/dorbit-run-examples/)
 
 ## Setup
 

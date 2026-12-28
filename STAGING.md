@@ -1,28 +1,37 @@
-# Verify a provider staging hit
+# Measure input reuse across Runs
 
-Run the same small training job on fresh leases. The example adds a deterministic 64 MiB file to the [Guard workload](GUARD.md) to measure transfer time. Setup checks its SHA-256 on every lease. The optimizer uses the original Guard inputs. No private data, model download or local GPU is needed.
+Run the same small training job on fresh leases. The example adds a deterministic file to the [Guard workload](GUARD.md) to measure transfer time. It defaults to 64 MiB. To reproduce the larger test below, use `--size-mib 512` on the preview and all three submissions. The 512 and 1,024 MiB options generate one block at a time on temporary disk and require S3 input support. Setup checks its SHA-256 on every lease. The optimizer uses the original Guard inputs. No private data, model download or local GPU is needed.
 
 Complete [setup and dev access](README.md#setup) first. Ask your Dorbit contact to enable provider staging for your account. Dorbit allocates each volume to a single account and dataset. On servers supporting encrypted staging, the volume holds authenticated ciphertext. Verified inputs are decrypted on the selected host. The service, provider and selected host must still be trusted. If GPU Python lacks `cryptography` or verification fails, Dorbit falls back to a normal transfer. Credentials in `secrets` or `registry_auth` are excluded from staged inputs. Debug sessions skip this cache. The original Guard benchmark keeps its original image. This comparison uses the storage-aware `guard-sm120-cu128-r2` image pinned by digest in [staging.py](staging.py).
 
-Dorbit chooses a location for each Run. A hit is not guaranteed. Your control and repeats may land in different locations. The [reported measurements](https://dorbit-ai.github.io/dorbit-run-examples/#provider-staging) compare full transfers and hits at the same locations.
+Dorbit can avoid two independent transfers. Check both when comparing [measured times](https://dorbit-ai.github.io/dorbit-run-examples/#provider-staging).
+
+| Transfer | What must match | Evidence after the Run |
+| --- | --- | --- |
+| Computer to S3 | Full project, including code and generated inputs, on the same account | `reused_input_bytes` counts bytes skipped during submission. |
+| Storage to GPU | Large files on the same Vast machine or in an eligible RunPod data center | `cache_outcome="hit"` and `verified_cache_bytes` confirm a verified restore. |
+
+A repeat can reuse S3 even if the GPU volume misses. A small code change can require uploading the project again while leaving the GPU copy usable. A new submission still reads and hashes local files. Keep a local backup.
+
+In a three-host race, Dorbit can include one stable Vast machine with a matching copy. Device, price, location and quality constraints still apply. Dorbit estimates time to prepare the inputs using past transfers or restores where available. It can choose a different ready host if that host is expected to start sooner. Preview does not reserve a host or promise a hit.
 
 ## Preview for free
 
 ```bash
-python staging.py preview
+python staging.py preview --size-mib 512
 ```
 
-Check `staging.eligible_bytes`, `staging.available_copies` and the cost estimate. Zero eligible bytes means the deployment, account or workload cannot stage this input. Zero available copies is expected before the first write. Preview does not create a volume.
+Check `staging.eligible_bytes`, `staging.available_copies` and the cost estimate. Zero eligible bytes means the deployment, account or workload cannot use a GPU volume. A project too large for the 10 GB volume can still reuse an eligible S3 upload. `available_copies` counts idle GPU volumes only. Check `s3_max_retention_seconds` in the staging preview for server support, then use `python staging.py list` for actual copies and deadlines. Preview does not create a volume.
 
 ## Run a control and two repeats
 
 Each `submit` requests a new paid Run with a default hourly cap of USD 1.50 and a total cap of USD 0.80. The three Runs together have a USD 2.40 compute limit. The per-copy storage estimate shows what one retention interval could cost at the maximum rate. Storage is free during the dev trial, so only compute counts toward the cap. A volume can stay attached past expiry until the Run finishes. Run each block separately and wait for completion before requesting the next lease.
 
-**1. Transfer all inputs to the GPU.** Ordinary reuse of the upload to Dorbit stays enabled throughout the comparison.
+**1. Start with a control.** Use fresh trial numbers and a dataset with no retained copy. If you already ran this example, inspect your inventory first. `--no-staging` skips provider volumes and creates no new retained S3 copy. It can still reuse an existing S3 upload.
 
 ```bash
 CONTROL=$(python staging.py init 1) &&
-python staging.py submit "$CONTROL" --no-staging &&
+python staging.py submit "$CONTROL" --size-mib 512 --no-staging &&
 python staging.py wait "$CONTROL"
 ```
 
@@ -30,7 +39,7 @@ python staging.py wait "$CONTROL"
 
 ```bash
 FIRST=$(python staging.py init 2) &&
-python staging.py submit "$FIRST" --retention 3600 &&
+python staging.py submit "$FIRST" --size-mib 512 --retention 3600 &&
 python staging.py wait "$FIRST"
 ```
 
@@ -38,11 +47,15 @@ python staging.py wait "$FIRST"
 
 ```bash
 REPEAT=$(python staging.py init 3) &&
-python staging.py submit "$REPEAT" --retention 3600 &&
+python staging.py submit "$REPEAT" --size-mib 512 --retention 3600 &&
 python staging.py wait "$REPEAT"
 ```
 
-The default provider is Vast. To compare RunPod instead, add `--provider runpod` to preview and every submit, using fresh trial numbers. Availability varies. A missing or busy volume can trigger an ordinary transfer. A hit saves input transfer time. GPU acquisition and image startup can still dominate.
+Compare `submit_to_accept_s`, `stage_seconds` and `submit_to_training_upper_s`. The first includes the SDK reading and hashing inputs. The second measures preparation on the GPU. The third measures from submission through setup to an upper bound on training start. File generation and preview happen before the clock starts. Also compare `submit_to_first_update_upper_s` and `verified`. Keep all outcomes, including misses.
+
+To isolate the GPU transfer, repeat step 1 with a **new trial number** while the S3 copy is live. This additional Run is billable under the same limits. Confirm the same `reused_input_bytes` as the staged repeat. To measure another full upload, first remove only this test dataset as described below.
+
+The default provider is Vast. To compare RunPod instead, add `--provider runpod` to preview and every submit, using fresh trial numbers. Availability varies. A missing or busy volume can trigger an ordinary transfer. A hit skips the large-file download but still requires verification and a local copy. GPU acquisition and image startup can still dominate.
 
 If `wait_reason` is `hourly_cap`, the preview found offers that meet the other placement criteria at a higher price. Check `lowest_observed_hourly_usd`. This is a snapshot and inventory can be incomplete. The example never changes your cap automatically.
 
@@ -69,7 +82,7 @@ python staging.py delete STAGING_UUID
 python staging.py list
 ```
 
-New uses stop immediately. Deletion waits for attached GPUs to be released. Poll the list until the ID disappears. Ordinary project uploads, results and checkpoints expire independently.
+Deletion covers every retained S3 project and provider copy sharing that ID, even if you changed a small source file. New use stops immediately. Previously admitted Runs may still read their inputs. Physical deletion waits for references, GPU detachment and transfer cleanup. Poll the list until the ID disappears. Results and checkpoints expire independently.
 
 ## Adapt your own job
 
@@ -91,6 +104,6 @@ job = dict(
 print(runs.preview(**job)["staging"])
 ```
 
-Use only non-sensitive inputs. Files of at least 1 MiB must total 32 MiB or more. The current project limit is 320 MiB. Each verified use resets that copy's clock at input preparation. Choose a duration longer than the expected training and idle gap for sequential jobs. A copy may be evicted earlier under storage pressure.
+Use only non-sensitive inputs. Files of at least 1 MiB must total 32 MiB or more. An S3 project may contain up to 64 GiB, 4,096 files and a 768 KiB compact manifest. On supported deployments, `staging=True` can retain **the entire uploaded project**, including source code, even if there is no GPU volume. Choose the retention in seconds (60–604800, default 86400). The S3 deadline is fixed at submission and capped at 72 hours after upload creation. Reuse cannot extend it. Each verified use of a GPU volume resets that volume's clock at input preparation. Choose a duration longer than the expected training and idle gap for sequential jobs. A copy may be evicted earlier under storage pressure.
 
 [Measured hit timings](https://dorbit-ai.github.io/dorbit-run-examples/#provider-staging) · [API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/main/MANAGED_RUNS_REFERENCE.md#provider-staging) · [Custom images](image/README.md)
