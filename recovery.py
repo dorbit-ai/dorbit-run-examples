@@ -4,9 +4,10 @@ import argparse
 import json
 from uuid import UUID
 
-from common import DEV, dev_key
+import httpx
 
-from dorbit import Client
+from common import DEV, dev_key, ticket
+from dorbit import Client, DorbitError
 
 PROGRAM = """
 import json, os, time
@@ -45,21 +46,48 @@ def job():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--init", action="store_true", help="Save or recover a local UUID offline")
+    action.add_argument(
         "--submit",
         type=UUID,
         metavar="RUN_ID",
-        help="Authorize a paid Run with this UUID",
+        help="Authorize up to USD 1.00 total including any restart",
     )
+    action.add_argument("--follow", type=UUID, metavar="RUN_ID", help="Reconnect without submitting")
     args = parser.parse_args(argv)
+    spec = job()
+    if args.init:
+        print(ticket(spec["name"], 1))
+        return
+
     runs = Client(DEV, dev_key(parser)).runs
     if args.submit:
-        run = runs.submit(run_id=args.submit, **job())
+        print(
+            f"Submitting {args.submit} with a USD {spec['max_total_usd']} total cap "
+            "including any restart",
+            flush=True,
+        )
+        run = runs.submit(run_id=args.submit, **spec)
         print(f"Accepted {run.id}", flush=True)
-        print(json.dumps(run.wait(), indent=2))
+    elif args.follow:
+        run = runs.get(args.follow)
     else:
-        print(json.dumps(runs.preview(**job()), indent=2))
+        print(json.dumps(runs.preview(**spec), indent=2))
+        return
+
+    receipt = run.wait()
+    print(json.dumps(receipt, indent=2))
+    if receipt["state"] != "completed":
+        raise SystemExit(f"Run {run.id} {receipt['state']}. Check the receipt before retrying.")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except DorbitError as exc:
+        raise SystemExit(f"Dorbit {exc.status} {exc.code}. Check any saved ID before retrying.") from None
+    except (httpx.HTTPError, OSError, ValueError) as exc:
+        raise SystemExit(
+            f"{type(exc).__name__}. Check settings and use --follow with the original Run ID."
+        ) from None

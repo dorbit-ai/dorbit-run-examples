@@ -8,7 +8,7 @@ Train a small PyTorch model on a remote GPU, disconnect and retrieve the result 
 | [Collect scores as commands finish](outputs.py) | Compare five learning rates on two GPUs and [follow early results](#collect-scores-as-commands-finish). |
 | [Guard benchmark](GUARD.md) | Upload a multi-file MuJoCo Warp project, compare learning rates, reuse setup or request parallel jobs. Guard uses Vast RTX 5090 GPUs. |
 | [Debug a failed job](GUARD.md#debug-an-intentional-failure-over-ssh) | Read logs and open a temporary SSH session. This example deliberately fails and incurs charges. |
-| [Recover on another GPU host](recovery.py) | Run `python recovery.py` for a free preview. On a server that supports automatic recovery, `python recovery.py --submit RUN_ID` authorizes a paid attempt and up to one checkpoint restart. Use a UUID and keep it for status checks. |
+| [Recover on another GPU host](recovery.py) | [Resume a counter from a checkpoint](#recover-on-another-gpu-host) after a confirmed host loss. |
 | [Customize an image](image/README.md) | Extend the Dorbit PyTorch, MuJoCo or Guard base with dependencies. |
 
 [Compare GPU input staging and remove a saved dataset](STAGING.md) · [Guard performance report](https://dorbit-ai.github.io/dorbit-run-examples/)
@@ -112,9 +112,29 @@ python outputs.py --submit "$RID"
 
 To reconnect, use `python outputs.py --follow "$RID"`. Recover the saved ID with `RID=$(python outputs.py --init)` in the original directory. Each invocation that follows a Run creates a fresh `results/<RUN_ID>/sweep-*/` folder. Scores appear under `task-0/` through `task-4/` as they become available. Fast jobs can finish before the first download. Keep any saved scores if the host fails. Uncollected files can be lost. Final outputs expire 24 hours after settlement starts.
 
+## Recover on another GPU host
+
+[recovery.py](recovery.py) saves a counter to `progress.json` after each step. If Vast loses the host, Dorbit can restart the command once on another host from the latest verified checkpoint. A short Run may finish before a snapshot is available. The example does not force a failure.
+
+Preview for free and check the initial hold and available credit. Save the Run ID offline with `--init`. Repeating it in the same directory returns the saved ID.
+
+```bash
+python recovery.py
+RID=$(python recovery.py --init)
+echo "$RID"
+```
+
+**The next command authorizes up to USD 1.00 total, including any restart.** The hourly cap is USD 1.50 per lease. Setup, execution and restart downtime share a 600-second deadline. A restart requires enough remaining time and credit.
+
+```bash
+python recovery.py --submit "$RID"
+```
+
+Reconnect with `python recovery.py --follow "$RID"` to wait without submitting again. Both commands print the receipt and exit with a nonzero status if the Run failed or was cancelled. Check `restart_count`, `restart_blocked` and `charged_usd`. Retry an interrupted submission only with the original ID and unchanged options.
+
 ## Reference
 
-[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/45fbe48f8c570e81bb1041a57b45f3a94dfbf2bf/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/45fbe48f8c570e81bb1041a57b45f3a94dfbf2bf/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/45fbe48f8c570e81bb1041a57b45f3a94dfbf2bf/openapi/gpu-lease.openapi.yaml)
+[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/8da161e41ec86a4fb38f3f9b348c2627554a1181/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/8da161e41ec86a4fb38f3f9b348c2627554a1181/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/8da161e41ec86a4fb38f3f9b348c2627554a1181/openapi/gpu-lease.openapi.yaml)
 
 ## Offline tests
 
