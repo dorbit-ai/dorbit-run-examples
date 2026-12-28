@@ -2,9 +2,9 @@
 
 Guard is a small reinforcement learning benchmark. A simulated defender moves its arms to protect its head from an incoming boxing glove. Training uses MuJoCo Warp and PyTorch on Vast RTX 5090 GPUs. The sample generates its own weights and simulation data.
 
-**Use your own dev account and synthetic data.** Dorbit and the selected GPU host can read your project. Keep credentials out of files, arguments and logs.
+**Use your own dev account.** Dorbit and the selected GPU host can read your project. Keep credentials out of files, arguments and logs.
 
-Use public or synthetic code and data on the development service. **Any launch candidate can pull the image and read its contents**, even if it loses. Keep proprietary code, weights, data and credentials out of image layers. When you pass `registry_auth`, the server restricts simultaneous launches to one per lease. A width of one still permits sequential replacements. Use a temporary, repository-scoped pull-only token. Dorbit and any host selected to stage a project can read its files.
+**Any launch candidate can pull the image and read its contents**, even if it loses. Keep credentials out of image layers. Before including private code or weights, check the [Managed Runs terms](https://dev.dorbit.ai/api/terms/managed-runs#dev) and decide whether you can share them with every candidate. When you pass `registry_auth`, the server restricts simultaneous launches to one per lease. A width of one still permits sequential replacements. Use a temporary, repository-scoped pull-only token. Dorbit and any host selected to stage a project can read its files.
 
 The demo uses its own image with precompiled kernels. No local Docker installation is needed. For your own project, start with a [general PyTorch or MuJoCo base](image/README.md). You can keep training code in your local project.
 

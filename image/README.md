@@ -72,7 +72,7 @@ For your own code, choose the PyTorch or MuJoCo base above. Use the Guard base f
 
 ## 3. Publish your derived image
 
-Use public or synthetic code and data on the development service. **Any launch candidate can pull the image and read its contents**, even if it loses. Keep proprietary code, weights, data and credentials out of image layers. A width of one still permits sequential replacements. Use a temporary, repository-scoped pull-only token. Dorbit and any host selected to stage a project can read its files.
+**Any launch candidate can pull the image and read its contents**, even if it loses. Keep credentials out of image layers. Before including private code or weights, check the [Managed Runs terms](https://dev.dorbit.ai/api/terms/managed-runs#dev) and decide whether you can share them with every candidate. A width of one still permits sequential replacements. Use a temporary, repository-scoped pull-only token. Dorbit and any host selected to stage a project can read its files.
 
 
 Use **your own registry and repository**. Create the repository first and check its visibility. For a private project, set it to private before pushing. Use Docker login separately. Keep write credentials on the build machine. Do not pass them to a GPU.
@@ -119,7 +119,7 @@ For a private image, replace the username and enter a short-lived read-only regi
 python pilot.py submit "$RID" --image "$REF" --pull-user YOUR_REGISTRY_USERNAME
 ```
 
-Dorbit disables saved stdout, stderr and debug SSH when you provide registry credentials. Registry privacy does not hide your code or data from the GPU host. Use synthetic data for this trial.
+Registry credentials disable debug SSH. Dorbit also disables saved stdout and stderr unless you opt into redacted logs on a supported server. The GPU host can still read the image. Guard generates its own test data.
 
 Use `python pilot.py status "$RID"` and `python pilot.py fetch "$RID"` to recover and verify results. Omit `--image` at every step for the supplied demo.
 

@@ -41,7 +41,11 @@ Expect `0.2.0a11 True`. If you are updating an existing checkout, pull the lates
 
 ### Configure dev access
 
-Live previews and submissions use `https://dev.dorbit.ai/api/compute/v1`. Ask your Dorbit contact for your own dev account, credits and a **GPU leases** key. Anyone with a key for the same account may see results or stop jobs. Keep accounts, working directories and keys separate. Use synthetic code and data. Dorbit and the selected GPU host can read your inputs. Read the [Managed Runs terms](https://dev.dorbit.ai/api/terms/managed-runs) and [cloud provider terms and data access](https://dev.dorbit.ai/api/terms/cloud-providers#providers) before uploading.
+Live previews and submissions use `https://dev.dorbit.ai/api/compute/v1`. Ask your Dorbit contact for your own dev account, credits and a **GPU leases** key. Anyone with a key for the same account may see results or stop jobs. Keep accounts, working directories and keys separate.
+
+Submit a Run only if you agree to the [Dorbit terms for Managed Runs](https://dev.dorbit.ai/api/terms/managed-runs#dev) and any provider terms that apply to you. Review [provider terms and access information](https://dev.dorbit.ai/api/terms/cloud-providers#providers) for all services involved. You decide whether dev meets your confidentiality requirements for private code, weights and other data.
+
+Any launch candidate can read your container image, even if another host runs the job. Dorbit and the selected GPU host can read your inputs. The examples use synthetic data.
 
 Run this line **by itself** in Bash and enter your dev key at the hidden prompt. Skip the rest of the live instructions if you do not have a key.
 
@@ -101,7 +105,7 @@ To request a stop use `python quickstart.py cancel "$RID"`. Check status until c
 
 With [dev access](#configure-dev-access), use [compare.py](compare.py) to test one provider at a time. Each provider sees the same command, one GPU, one launch candidate at a time, and the same pinned public PyTorch 2.8.0 CUDA 12.8 image. The command initializes CUDA, queries the GPU name and returns a small JSON file. It measures startup and result delivery. For training speed, use a representative training job.
 
-Pass `clouds=["vast"]` or `clouds=["runpod"]` to both `runs.preview` and `runs.submit` to restrict a Run to one provider. Omitting the option keeps the dev defaults, Vast and RunPod. Use only public or synthetic data. Provider-local [input staging](STAGING.md) applies to eligible Vast and RunPod hosts.
+Pass `clouds=["vast"]` or `clouds=["runpod"]` to both `runs.preview` and `runs.submit` to restrict a Run to one provider. Omitting the option keeps the dev defaults, Vast and RunPod. Review every eligible GPU provider. This filter does not restrict storage providers. Provider-local [input staging](STAGING.md) applies to eligible Vast and RunPod hosts.
 
 These previews are free. The script also accepts `lambda` on deployments that enable it.
 
