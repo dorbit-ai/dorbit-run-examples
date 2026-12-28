@@ -5,6 +5,7 @@ Train a small PyTorch model on a remote GPU, disconnect and retrieve the result 
 | Example | What to try |
 | --- | --- |
 | [Quickstart](quickstart.py) | Run [linear regression](train.py) on synthetic data. Only `train.py` is sent as input. |
+| [Compare clouds](#compare-clouds) | Preview the same CUDA check on different providers, then compare startup time and settled charges by Run ID. |
 | [Collect scores as commands finish](outputs.py) | Compare five learning rates on two GPUs and [follow early results](#collect-scores-as-commands-finish). |
 | [Guard benchmark](GUARD.md) | Upload a multi-file MuJoCo Warp project, compare learning rates, reuse setup or request parallel jobs. Guard uses Vast RTX 5090 GPUs. |
 | [Input staging](STAGING.md#preview-for-free) | Compare repeated uploads on Vast or RunPod. Try `python staging.py preview --provider runpod` for a free preview. |
@@ -36,7 +37,7 @@ python -m pip install -r requirements.txt &&
 python -c 'from dorbit import Client; from importlib.metadata import version; print(version("dorbit"), hasattr(Client, "runs"))'
 ```
 
-Expect `0.2.0a9 True`. If you are updating an existing checkout, pull the latest changes and run `python -m pip install --upgrade -r requirements.txt` in your environment. To try a local operation, run `python quickstart.py init`. It prints a UUID and saves it under `results/ids/`. Running the same command again returns the same ID. No GPU is rented. You can also run the [offline tests](#offline-tests).
+Expect `0.2.0a10 True`. If you are updating an existing checkout, pull the latest changes and run `python -m pip install --upgrade -r requirements.txt` in your environment. To try a local operation, run `python quickstart.py init`. It prints a UUID and saves it under `results/ids/`. Running the same command again returns the same ID. No GPU is rented. You can also run the [offline tests](#offline-tests).
 
 ### Configure dev access
 
@@ -95,6 +96,45 @@ python quickstart.py result "$RID"
 ```
 
 To request a stop use `python quickstart.py cancel "$RID"`. Check status until cleanup is `confirmed` and billing is `settled`. Read `charged_usd` for the final cost. For a failed job, inspect `reason` and `items`. If the outcome is unknown, check for side effects before starting new work. Run `unset DORBIT_API_KEY` when finished.
+
+## Compare clouds
+
+With [dev access](#configure-dev-access), use [compare.py](compare.py) to test one provider at a time. Each provider sees the same command, one GPU, one launch candidate at a time, and the same pinned public PyTorch 2.8.0 CUDA 12.8 image. The command initializes CUDA, queries the GPU name and returns a small JSON file. It measures startup and result delivery. For training speed, use a representative training job.
+
+The SDK accepts `clouds=["hyperstack"]` or `clouds=["salad"]` on both `runs.preview` and `runs.submit`. Omitting the option keeps the dev defaults, Vast and RunPod. Hyperstack and SaladCloud require explicit selection and account access. Managed Runs availability depends on the deployment, budget and current inventory. Use only public or synthetic data. SaladCloud uses distributed hosts that can disconnect. Use one GPU, a public image and no secrets or SSH debugging. Provider-local [input staging](STAGING.md) applies to eligible Vast and RunPod hosts.
+
+These previews are free. Change the provider to `vast` or `runpod` for a baseline. The script accepts `lambda` on deployments that enable it.
+
+```bash
+python compare.py preview hyperstack
+python compare.py preview salad
+```
+
+Review the offers and credit holds. If either preview fails or shows no compatible offers, skip that provider. To constrain hardware, pass the same `--model` identifier to preview and submit on each provider. Otherwise the GPU models can differ. You can also pass a public `--image` pinned by SHA-256 digest. It must support Dorbit, `python3`, CUDA and `nvidia-smi`.
+
+**Each submit below authorizes one paid Run with a USD 1.00 total cap and USD 1.50 hourly cap.** The script previews the request again before submitting. The caps apply per Run. Use the same options for preview and submit if you change `--max-hourly-usd` or `--max-total-usd`.
+
+```bash
+H=$(python compare.py init hyperstack)
+python compare.py submit hyperstack "$H"
+```
+
+```bash
+S=$(python compare.py init salad)
+python compare.py submit salad "$S"
+```
+
+Recover the same IDs by repeating `init` in the same directory. Use `--trial 2` on `init` only for a new comparison. After a lost reply, check `python quickstart.py status "$H"` or `python quickstart.py status "$S"` before retrying with identical settings.
+
+```bash
+python compare.py report "$H" "$S"
+```
+
+Pass only IDs you submitted. The report waits up to 2,000 seconds per ID. A local timeout leaves the job running. Repeat the report or request a stop with `python quickstart.py cancel "$H"` using the relevant ID. Each line includes the actual selection when available, the state and the final Dorbit dev charge in USD once settled. A missing charge is unknown. The underlying provider invoice is separate.
+
+- `ready_seconds` and `command_seconds` measure job start to GPU readiness and command dispatch, respectively.
+- `submitted_to_settled_seconds` measures server acceptance through cleanup and settlement. It excludes local requests before acceptance and the final download to your machine.
+- `verified` requires a successful Run and a checksum-verified result reporting one CUDA device. Keep failed trials when comparing reliability.
 
 ## Collect scores as commands finish
 
