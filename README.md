@@ -15,6 +15,8 @@ Train a small PyTorch model on a remote GPU, disconnect and retrieve the result 
 
 ## Setup
 
+Already cloned this repository? [Update your checkout and SDK](#update-an-existing-checkout) before trying a new example.
+
 You can install these examples and run the local tests without any account or API key. The [Python SDK](https://github.com/dorbit-ai/dorbit-sdk) is pinned to a public commit in [requirements.txt](requirements.txt). Python package installation requires Git and internet access.
 
 ```bash
@@ -131,6 +133,30 @@ python recovery.py --submit "$RID"
 ```
 
 Reconnect with `python recovery.py --follow "$RID"` to wait without submitting again. Both commands print the receipt and exit with a nonzero status if the Run failed or was cancelled. Check `restart_count`, `restart_blocked` and `charged_usd`. Retry an interrupted submission only with the original ID and unchanged options.
+
+## Update an existing checkout
+
+The [latest examples](https://github.com/dorbit-ai/dorbit-run-examples) and [live API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/main/MANAGED_RUNS_REFERENCE.md) track `main`. For this checkout, use the [reference links below](#reference). They match the pinned SDK commit, even when `main` has newer features.
+
+If you may need to retry an interrupted submission, keep the current checkout unchanged and use a separate clone for new work. Check the original Run ID before retrying. Preserve `results/ids/` when updating so you can reconnect to previous Runs.
+
+In Bash, from a clean checkout on `main`, use the dedicated virtual environment created during setup. The SDK commit can change while the package version stays the same. Reinstalling the requirements picks up that exact commit.
+
+```bash
+git pull --ff-only &&
+source .venv/bin/activate &&
+python -m pip install --force-reinstall -r requirements.txt &&
+python -m pip check
+```
+
+To check the installed revision, compare the commit IDs at the ends of these two lines.
+
+```bash
+grep '^dorbit @' requirements.txt
+python -m pip freeze | grep '^dorbit @'
+```
+
+These steps do not submit jobs. With your [dev key configured](#configure-dev-access), run `python quickstart.py preview` to check current availability. Use a new trial number for a new experiment.
 
 ## Reference
 
