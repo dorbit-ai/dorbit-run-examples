@@ -474,3 +474,37 @@ def test_five_rates_on_single_gpu_leases_use_the_same_work():
     incomplete = [files[0], {}, {}, files[3], {}]
     assert pilot.fetch(Run(incomplete, name="guard-split-30")) == 1
     assert pilot.fetch(Run(files[::-1], name="guard-split-30")) == 1
+
+
+def test_cli_fetch_fifth_split_job(monkeypatch):
+    run = Run([outputs(float(rate)) for rate in pilot.POOL_RATES], name="guard-split-30")
+    monkeypatch.setenv("DORBIT_API_KEY", "placeholder")
+    monkeypatch.setattr(
+        pilot, "Client",
+        lambda *a, **k: SimpleNamespace(runs=SimpleNamespace(get=lambda _id: run)),
+    )
+    assert pilot.main(["fetch", str(run.id), "--index", "4"]) == 0
+    assert run.calls == [4]
+    with pytest.raises(SystemExit):
+        pilot.main(["fetch", str(run.id), "--index", "5"])
+
+
+def test_unknown_run_keeps_recognized_files_without_claiming_verification():
+    run = Run([outputs(task=4) | {"results/../escape": b"bad"}], name=None)
+    assert pilot.fetch(run) == 1
+    assert (run.folder(0) / "policy-4.f32").exists()
+    assert not list(Path().rglob("escape"))
+
+
+def test_two_distinct_device_observations_required_for_comparison(capsys):
+    files = [outputs(float(rate)) for rate in pilot.POOL_RATES]
+    for i, group in enumerate(files):
+        key = "results/metrics-0.json"
+        group[key] = json.dumps(dict(json.loads(group[key]), device=str(i % 2))).encode()
+    run = Run(files, name="guard-split-30", state="completed")
+    run.receipt["lease_charges"] = [{}, {}]
+    assert pilot.fetch(run) == 0
+    assert "Distinct GPU IDs observed: 2" in capsys.readouterr().out
+    run.receipt["lease_charges"] = [{}]
+    assert pilot.fetch(run) == 0
+    assert "comparison unconfirmed" in capsys.readouterr().out

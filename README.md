@@ -92,7 +92,7 @@ To request a stop use `python quickstart.py cancel "$RID"`. Check status until c
 
 ## Reference
 
-[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/ede75b39ea60e6e3854a2a9d68ff411988f2673a/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/ede75b39ea60e6e3854a2a9d68ff411988f2673a/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/ede75b39ea60e6e3854a2a9d68ff411988f2673a/openapi/gpu-lease.openapi.yaml)
+[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/ecd1f6bd3ca2564ce3f157c47629d6b15e441b82/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/ecd1f6bd3ca2564ce3f157c47629d6b15e441b82/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/ecd1f6bd3ca2564ce3f157c47629d6b15e441b82/openapi/gpu-lease.openapi.yaml)
 
 ## Offline tests
 

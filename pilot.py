@@ -268,13 +268,15 @@ def fetch(run, index=None):
     rates = POOL_RATES if case in ("pool", "split") else RATES
     expected = len(rates) if case in ("shared", "parallel", "split") else 1
     task_count = len(rates) if case in ("pool", "dual") else 1
+    recognized = task_count if known else len(POOL_RATES)
     allowed = {"setup-id.txt"} | {
-        filename for task in range(task_count)
+        filename for task in range(recognized)
         for filename in (f"metrics-{task}.json", f"policy-{task}.f32")
     }
     indices = [index] if index is not None else range(max(len(items), expected))
     good = True
     proofs = {}
+    devices = set()
     for i in indices:
         if not 0 <= i < len(items) or not items[i].get("outputs"):
             print(f"Job {i} has no saved outputs yet.")
@@ -326,6 +328,10 @@ def fetch(run, index=None):
                     count = verify_timed(files, task, rate)
                 else:
                     verify(files, task, rate, count)
+                    if case in ("pool", "split"):
+                        device = json.loads(files[f"metrics-{task}.json"]).get("device")
+                        if isinstance(device, str) and device:
+                            devices.add(device)
             except (KeyError, TypeError, ValueError, RecursionError):
                 print(
                     f"Unverified job {i}, task {task}. Expected learning_rate={rate}, iterations={count}."
@@ -343,6 +349,11 @@ def fetch(run, index=None):
         if items[1].get("shared_setup_reused") and not reused:
             print("Setup IDs disagree with reported reuse.")
             good = False
+    if index is None and good and case in ("pool", "split"):
+        leases = len(status.get("lease_charges") or [])
+        print(f"Distinct GPU IDs observed: {len(devices)}. Lease charges: {leases}.")
+        if len(devices) != 2 or (leases and leases != (1 if case == "pool" else 2)):
+            print("Warning: two-GPU comparison unconfirmed. Check devices and lease charges.")
     if good and index is None and status["state"] == "completed":
         stamp(run.id, "fetch")
     return 0 if good else 1
@@ -387,8 +398,8 @@ def main(argv=None):
         p.error("The five-minute case uses a timer. Omit --iterations.")
     if not 1 <= args.iterations <= 500:
         p.error("Use 1 to 500 iterations")
-    if args.index is not None and (args.action != "fetch" or args.index not in (0, 1)):
-        p.error("Use --index 0 or 1 only with fetch")
+    if args.index is not None and (args.action != "fetch" or args.index not in range(len(POOL_RATES))):
+        p.error("Use --index 0 through 4 only with fetch")
     if args.trial is not None and (args.action != "init" or args.trial < 1):
         p.error("Use a positive --trial only with init")
     if (args.action in ("submit", "fetch", "status", "timings", "cancel")) != (
