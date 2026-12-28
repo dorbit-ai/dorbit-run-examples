@@ -1,6 +1,6 @@
 # Measure input reuse across Runs
 
-Run the same small training job on fresh leases. The example adds a deterministic file to the [Guard workload](GUARD.md) to measure transfer time. It defaults to 64 MiB. To reproduce the larger test below, use `--size-mib 512` on the preview and all three submissions. The 512 and 1,024 MiB options generate one block at a time on temporary disk and require S3 input support. Setup checks its SHA-256 on every lease. The optimizer uses the original Guard inputs. No private data, model download or local GPU is needed.
+Run the same small training job on fresh leases. The example adds a deterministic file to the [Guard workload](GUARD.md) to measure transfer time. It defaults to 64 MiB. To run the [larger test](https://dorbit-ai.github.io/dorbit-run-examples/#staging-512), use `--size-mib 512` on the preview and all three submissions. The 512 and 1,024 MiB options generate one block at a time on temporary disk and require S3 input support. Setup checks its SHA-256 on every lease. The optimizer uses the original Guard inputs. No private data, model download or local GPU is needed.
 
 Complete [setup and dev access](README.md#setup) first. Ask your Dorbit contact to enable provider staging for your account. Dorbit allocates each volume to a single account and dataset. On servers supporting encrypted staging, the volume holds authenticated ciphertext. Verified inputs are decrypted on the selected host. The service, provider and selected host must still be trusted. If GPU Python lacks `cryptography` or verification fails, Dorbit falls back to a normal transfer. Credentials in `secrets` or `registry_auth` are excluded from staged inputs. Debug sessions skip this cache. The original Guard benchmark keeps its original image. This comparison uses the storage-aware `guard-sm120-cu128-r2` image pinned by digest in [staging.py](staging.py).
 
@@ -13,7 +13,7 @@ Dorbit can avoid two independent transfers. Check both when comparing [measured 
 
 A repeat can reuse S3 even if the GPU volume misses. A small code change can require uploading the project again while leaving the GPU copy usable. A new submission still reads and hashes local files. Keep a local backup.
 
-In a three-host race, Dorbit can include one stable Vast machine with a matching copy. Device, price, location and quality constraints still apply. Dorbit estimates time to prepare the inputs using past transfers or restores where available. It can choose a different ready host if that host is expected to start sooner. Preview does not reserve a host or promise a hit.
+When launching multiple hosts, Dorbit can favor a stable Vast machine with a matching copy. Device, price, location and quality constraints still apply. Dorbit estimates time to prepare the inputs using past transfers or restores where available. It can choose a different ready host if that host is expected to start sooner. Preview does not reserve a host or promise a hit.
 
 ## Preview for free
 
@@ -27,7 +27,7 @@ Check `staging.eligible_bytes`, `staging.available_copies` and the cost estimate
 
 Each `submit` requests a new paid Run with a default hourly cap of USD 1.50 and a total cap of USD 0.80. The three Runs together have a USD 2.40 compute limit. The per-copy storage estimate shows what one retention interval could cost at the maximum rate. Storage is free during the dev trial, so only compute counts toward the cap. A volume can stay attached past expiry until the Run finishes. Run each block separately and wait for completion before requesting the next lease.
 
-**1. Start with a control.** Use fresh trial numbers and a dataset with no retained copy. If you already ran this example, inspect your inventory first. `--no-staging` skips provider volumes and creates no new retained S3 copy. It can still reuse an existing S3 upload.
+**1. Start with a control.** Replace `1`, `2` and `3` with unused trial numbers if you have used them before, even for a different size. Choose a dataset with no retained copy. If you already ran this example, inspect your inventory first. `--no-staging` skips provider volumes and creates no new retained S3 copy. It can still reuse an existing S3 upload.
 
 ```bash
 CONTROL=$(python staging.py init 1) &&
@@ -51,7 +51,7 @@ python staging.py submit "$REPEAT" --size-mib 512 --retention 3600 &&
 python staging.py wait "$REPEAT"
 ```
 
-Compare `submit_to_accept_s`, `stage_seconds` and `submit_to_training_upper_s`. The first includes the SDK reading and hashing inputs. The second measures preparation on the GPU. The third measures from submission through setup to an upper bound on training start. File generation and preview happen before the clock starts. Also compare `submit_to_first_update_upper_s` and `verified`. Keep all outcomes, including misses.
+Compare `submit_to_accept_s`, `stage_seconds` and `submit_to_training_upper_s`. The first includes reading and hashing the inputs, any S3 upload and API acceptance. The second measures preparation on the GPU. The third measures from submission through setup to an upper bound on training start. File generation and preview happen before the clock starts. Also compare `submit_to_first_update_upper_s` and `verified`. Keep all outcomes, including misses.
 
 To isolate the GPU transfer, repeat step 1 with a **new trial number** while the S3 copy is live. This additional Run is billable under the same limits. Confirm the same `reused_input_bytes` as the staged repeat. To measure another full upload, first remove only this test dataset as described below.
 
@@ -66,6 +66,8 @@ python staging.py preview --provider runpod --max-hourly-usd 1.54
 ```
 
 To use the new cap for a paid Run, pass the same options to `submit` with a fresh trial ID. The USD 0.80 total limit still applies. If a higher hourly cap would require a reservation above that total, the preview reports `no_affordable_plan`. Lower the hourly cap to reduce the required reservation. Waiting alone will not change this limit. If the preview has no choices, wait and preview again or try another provider.
+
+Retiring the original Run prevents new reuse of its S3 upload. GPU volumes keep their own deadlines.
 
 Each trial number saves a UUID under `results/ids`. To recover, repeat `init` with the same number and use `wait`. On a submission transport error, retry with the original ID and identical arguments. For a new paid run, choose a new number. By default `wait` polls for up to one hour and retries temporary connection failures. Change the local limit with `--timeout 600`. Stopping `wait` leaves the Run active. Resume with the same ID. `submit_to_verified_fetch_s` measures time through local verification and includes time spent away before resuming. Use `python pilot.py status "$REPEAT"` for details or `python pilot.py cancel "$REPEAT"` to request cancellation, then check cleanup and billing.
 

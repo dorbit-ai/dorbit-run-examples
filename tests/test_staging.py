@@ -192,3 +192,21 @@ def test_larger_preview_uses_files_and_propagates_retention(monkeypatch):
     monkeypatch.setattr(staging, "_write_dataset", dataset)
     monkeypatch.setattr(staging, "Client", lambda *a, **kw: SimpleNamespace(runs=SimpleNamespace(preview=preview)))
     assert staging.main(["preview", "--size-mib", "512", "--retention", "7200"]) == 0
+
+
+@pytest.mark.parametrize("error", [ConnectionError, OSError, ValueError])
+def test_interrupted_submit_guides_resume_without_leaking_exception(monkeypatch, tmp_path, error):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DORBIT_API_KEY", "fixture")
+    uid = uuid4()
+
+    def submit(**job):
+        assert job["run_id"] == uid
+        raise error("sensitive link")
+
+    monkeypatch.setattr(staging, "Client", lambda *a, **kw: SimpleNamespace(runs=SimpleNamespace(submit=submit)))
+    monkeypatch.setattr(staging, "_write_dataset", lambda path, size: "0" * 64)
+    with pytest.raises(SystemExit) as ex:
+        staging.main(["submit", str(uid), "--size-mib", "512"])
+    assert str(uid) in str(ex.value) and "same ID" in str(ex.value)
+    assert "sensitive link" not in str(ex.value)

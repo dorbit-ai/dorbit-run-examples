@@ -119,7 +119,7 @@ def main(argv=None):
     runs = Client(DEV, dev_key(parser), timeout=120).runs
     try:
         return execute(args, parser, runs)
-    except (httpx.HTTPError, DorbitError, TimeoutError) as exc:
+    except (httpx.HTTPError, DorbitError, OSError, ValueError) as exc:
         label = f"Dorbit {exc.status} {exc.code}" if isinstance(exc, DorbitError) else type(exc).__name__
         if isinstance(exc, DorbitError) and exc.code == "no_affordable_plan":
             match = re.search(r"At least USD ([0-9]+(?:\.[0-9]{1,2})?) is required", str(exc))
@@ -128,10 +128,17 @@ def main(argv=None):
                 f"The USD 0.80 total cap cannot cover this request.{minimum} "
                 "Preview with a lower hourly cap. Waiting alone does not reduce the reservation."
             )
+        elif args.action == "wait" and isinstance(exc, ValueError):
+            hint = f"Result verification failed. Inspect python pilot.py status {args.run_id} before retrying."
         elif args.action == "wait":
             hint = f"Resume with python staging.py wait {args.run_id}. Waiting does not cancel the Run."
         elif args.action == "submit":
-            hint = f"Check python pilot.py status {args.run_id}. Reuse the same ID and arguments on retry."
+            hint = (
+                f"Check python pilot.py status {args.run_id}. Reuse the same ID and arguments on retry. "
+                "For large inputs, check local disk space and S3 support."
+            )
+        elif args.action == "preview" and isinstance(exc, (ValueError, OSError)):
+            hint = "Check the sample files, temporary disk space and the deployment’s input limits."
         else:
             hint = "Check your connection and account, then retry the same command."
         raise SystemExit(f"{label}. {hint}") from None
