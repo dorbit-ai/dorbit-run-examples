@@ -10,6 +10,7 @@ Train a small PyTorch model on a remote GPU, disconnect and retrieve the result 
 | [Input staging](STAGING.md#preview-for-free) | Compare repeated uploads on Vast or RunPod. Try `python staging.py preview --provider runpod` for a free preview. |
 | [Debug a failed job](GUARD.md#debug-an-intentional-failure-over-ssh) | Read logs and open a temporary SSH session. This example deliberately fails and incurs charges. |
 | [Recover on another GPU host](recovery.py) | [Resume a counter from a checkpoint](#recover-on-another-gpu-host) after a confirmed host loss. |
+| [Render a MuJoCo frame](image/README.md#render-without-a-display) | Check EGL or OSMesa and preview a Vast host with minimum CPU and RAM. |
 | [Customize an image](image/README.md) | Extend the Dorbit PyTorch, MuJoCo or Guard base with dependencies. |
 
 [Guard performance report](https://dorbit-ai.github.io/dorbit-run-examples/) · [512 MiB staging results](https://dorbit-ai.github.io/dorbit-run-examples/#staging-512)
@@ -39,7 +40,7 @@ Expect `0.2.0a8 True`. To try a local operation, run `python quickstart.py init`
 
 ### Configure dev access
 
-Live previews and submissions use `https://dev.dorbit.ai/api/compute/v1`. Ask your Dorbit contact for your own dev account, credits and a **GPU leases** key. Anyone with a key for the same account may see results or stop jobs. Keep accounts, working directories and keys separate. Use synthetic code and data. Dorbit and the selected GPU host can read your inputs.
+Live previews and submissions use `https://dev.dorbit.ai/api/compute/v1`. Ask your Dorbit contact for your own dev account, credits and a **GPU leases** key. Anyone with a key for the same account may see results or stop jobs. Keep accounts, working directories and keys separate. Use synthetic code and data. Dorbit and the selected GPU host can read your inputs. Read the [Managed Runs terms](https://dev.dorbit.ai/api/terms/managed-runs) and [cloud provider terms and data access](https://dev.dorbit.ai/api/terms/cloud-providers#providers) before uploading.
 
 Run this line **by itself** in Bash and enter your dev key at the hidden prompt. Skip the rest of the live instructions if you do not have a key.
 
@@ -161,7 +162,7 @@ These steps do not submit jobs. With your [dev key configured](#configure-dev-ac
 
 ## Reference
 
-[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/6ff6b8a07996996f229a5ef643bc5632bbcab192/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/6ff6b8a07996996f229a5ef643bc5632bbcab192/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/6ff6b8a07996996f229a5ef643bc5632bbcab192/openapi/gpu-lease.openapi.yaml)
+[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/df25cda1e7ee1d7d52dd7836d003933228d4049f/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/df25cda1e7ee1d7d52dd7836d003933228d4049f/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/df25cda1e7ee1d7d52dd7836d003933228d4049f/openapi/gpu-lease.openapi.yaml)
 
 ## Offline tests
 

@@ -1,15 +1,57 @@
 # Extend a Dorbit base image
 
-The Dorbit base already includes Python, the GPU stack, the job account and SSH. For a ready-to-run PyTorch example with no Dockerfile, see the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/6ff6b8a07996996f229a5ef643bc5632bbcab192/MANAGED_RUNS.md). Follow the steps below only for custom packages.
+The Dorbit base already includes Python, the GPU stack, the job account and SSH. For a ready-to-run PyTorch example with no Dockerfile, see the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/df25cda1e7ee1d7d52dd7836d003933228d4049f/MANAGED_RUNS.md). Follow the steps below only for custom packages.
 
 ## 1. Choose a public base
 
 | Use case | Docker Hub image |
 |---|---|
 | General training on PyTorch 2.8.0 and CUDA 12.8 | `dorbitai/run-base:pytorch-2.8.0-cu128-r2` |
+| PyTorch with EGL and OSMesa for projects that install their own MuJoCo version | `dorbitai/run-base:pytorch-2.8.0-cu128-render-r1` |
+| MuJoCo 4.2.0, MuJoCo Warp 4.2.0, Warp 1.20.1 and headless rendering | `dorbitai/run-base:mujoco-4.2.0-cu128-render-r1` |
 | Physics training with MuJoCo 4.2.0, MuJoCo Warp 4.2.0 and Warp 1.20.1 | `dorbitai/run-base:mujoco-4.2.0-cu128-r2` |
 
 The [image list](https://hub.docker.com/r/dorbitai/run-base/tags) also includes `dorbitai/run-base:guard-sm120-cu128-r2` for the optional Guard benchmark. Set `BASE` to that tag if you plan to run `pilot.py` in step 4. Its precompiled kernels target the example on RTX 5090. Your own project can skip step 4 entirely.
+
+### Render without a display
+
+Both render images add `libegl1`, `libgl1`, `libopengl0`, `libosmesa6` and Mesa drivers. The MuJoCo render image also includes Python OpenGL bindings. You can use it directly without building a Dockerfile. Use `MUJOCO_GL=osmesa` for CPU rendering. Try `egl` when the host exposes a suitable EGL device. EGL alone does not guarantee GPU acceleration.
+
+From the repository root, verify a frame locally using Docker on Linux/amd64 or with amd64 emulation. This test uses synthetic geometry. It needs no GPU.
+
+```bash
+docker run --rm -i --platform linux/amd64 --network none --user tenant \
+  -e MUJOCO_GL=osmesa --entrypoint /opt/conda/bin/python3 \
+  dorbitai/run-base:mujoco-4.2.0-cu128-render-r1 - < image/render.py
+```
+
+To run the same check in a Managed Run, start with a free preview. Use the [dev access instructions](../README.md#configure-dev-access) to set the key.
+
+```python
+from pathlib import Path
+import os
+from dorbit import Client
+
+runs = Client("https://dev.dorbit.ai/api/compute/v1", os.environ["DORBIT_API_KEY"]).runs
+job = dict(
+    command=["python", "render.py"],
+    inputs={"render.py": Path("image/render.py").read_bytes()},
+    image="dorbitai/run-base:mujoco-4.2.0-cu128-render-r1",
+    env={"MUJOCO_GL": "osmesa"},
+    clouds=["vast"],
+    models=["RTX5090_PCIE_32GB"],
+    min_cpu_cores=8,
+    min_ram_gib=32,
+    expected_seconds=60,
+    max_hourly_usd="1.00",
+    max_total_usd="0.50",
+)
+quote = runs.preview(**job)
+print(quote["choices"], quote.get("host_rejections"))
+# To rent a GPU after reviewing the quote, uncomment the next two lines.
+# run = runs.submit(**job)
+# print(run.id, run.wait())
+```
 
 ## 2. Add your packages
 
@@ -104,4 +146,4 @@ job = dict(
 print(runs.preview(**job))
 ```
 
-Use a saved run ID for submission and retries. For private images, supply `registry_auth` with the pull username and token at submission. See the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/6ff6b8a07996996f229a5ef643bc5632bbcab192/MANAGED_RUNS.md). Submit changed code under a fresh run ID. Rebuild only when the environment changes.
+Use a saved run ID for submission and retries. For private images, supply `registry_auth` with the pull username and token at submission. See the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/df25cda1e7ee1d7d52dd7836d003933228d4049f/MANAGED_RUNS.md). Submit changed code under a fresh run ID. Rebuild only when the environment changes.
