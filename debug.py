@@ -1,4 +1,4 @@
-"""A deliberate configuration error for learning to inspect a single GPU run."""
+"""A deliberate configuration error for learning to inspect one GPU or a shared two-GPU host."""
 
 import argparse
 import json
@@ -11,8 +11,8 @@ from common import DEV, dev_key, ticket
 from pilot import PYTHON, workload
 
 
-def example():
-    spec = workload("smoke", 1)
+def example(shared=False):
+    spec = workload("dual" if shared else "smoke", 1)
     spec.pop("commands")
     spec.update(
         name="debug-missing-config",
@@ -29,6 +29,13 @@ def example():
             ),
         ],
     )
+    if shared:
+        spec["name"] += "-shared"
+        spec["commands"] = [
+            [PYTHON, "-u", "-c",
+             "import os; print(os.environ['DORBIT_TASK_INDEX'], os.environ['CUDA_VISIBLE_DEVICES'])"],
+            spec.pop("command"),
+        ]
     return spec
 
 
@@ -49,20 +56,26 @@ def main(argv=None):
     )
     parser.add_argument("id", type=UUID, nargs="?")
     parser.add_argument("--trial", type=int)
+    parser.add_argument("--shared", action="store_true", help="Use two tasks on one two-GPU host")
+    parser.add_argument("--task", type=int, default=0, help="Read setup (-1) or a task's stderr (0, 1)")
     args = parser.parse_args(argv)
+    if args.shared and args.action not in ("init", "preview", "submit"):
+        parser.error("Use --shared with init, preview or submit")
+    if args.task not in (-1, 0, 1) or (args.task and args.action != "logs"):
+        parser.error("Use --task -1, 0 or 1 with logs")
     if args.trial is not None and (args.trial < 1 or args.action != "init"):
         parser.error("Use a positive --trial with init")
     if (args.id is None) != (args.action in ("preview", "init")):
         parser.error("Only init and preview omit the saved run ID")
     if args.action == "init":
-        print(ticket("debug-missing-config", args.trial or 1))
+        print(ticket("debug-missing-config-shared" if args.shared else "debug-missing-config", args.trial or 1))
         return
     runs = Client(DEV, dev_key(parser), timeout=30).runs
     if args.action == "preview":
-        print(json.dumps(runs.preview(**example()), indent=2))
+        print(json.dumps(runs.preview(**example(args.shared)), indent=2))
         return
     if args.action == "submit":
-        spec = example()
+        spec = example(args.shared)
         print(f"Submitting {args.id} (USD {spec['max_total_usd']} cap)", flush=True)
         try:
             run = runs.submit(run_id=args.id, **spec)
@@ -75,7 +88,7 @@ def main(argv=None):
         return
     run = runs.get(args.id)
     if args.action == "logs":
-        for text in run.follow_logs(stream="stderr", timeout=600):
+        for text in run.follow_logs(stream="stderr", task=args.task, timeout=600):
             print(text, end="", flush=True)
         return
     if args.action == "cancel":

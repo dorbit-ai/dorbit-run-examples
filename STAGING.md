@@ -2,7 +2,7 @@
 
 Run the same small training job on fresh leases. The example adds a deterministic 64 MiB file to the [Guard workload](GUARD.md) to measure transfer time. Setup checks its SHA-256 on every lease. The optimizer uses the original Guard inputs. No private data, model download or local GPU is needed.
 
-Complete [setup and dev access](README.md#setup) first. Ask your Dorbit contact to enable provider staging for your account. Dorbit allocates each volume to a single account and dataset. Jobs with that volume mounted can read and modify its contents. The original Guard benchmark keeps its original image. This comparison uses the storage-aware `guard-sm120-cu128-r2` image pinned by digest in [staging.py](staging.py).
+Complete [setup and dev access](README.md#setup) first. Ask your Dorbit contact to enable provider staging for your account. Dorbit allocates each volume to a single account and dataset. On servers supporting encrypted staging, the volume holds authenticated ciphertext. Verified inputs are decrypted on the selected host. The service, provider and selected host must still be trusted. If GPU Python lacks `cryptography` or verification fails, Dorbit falls back to a normal transfer. Credentials in `secrets` or `registry_auth` are excluded from staged inputs. Debug sessions skip this cache. The original Guard benchmark keeps its original image. This comparison uses the storage-aware `guard-sm120-cu128-r2` image pinned by digest in [staging.py](staging.py).
 
 Dorbit chooses a location for each Run. A hit is not guaranteed. Your control and repeats may land in different locations. The [reported measurements](https://dorbit-ai.github.io/dorbit-run-examples/#provider-staging) compare full transfers and hits at the same locations.
 

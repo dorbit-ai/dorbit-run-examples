@@ -1,6 +1,6 @@
 # Extend a Dorbit base image
 
-The Dorbit base already includes Python, the GPU stack, the job account and SSH. For a ready-to-run PyTorch example with no Dockerfile, see the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/ecd1f6bd3ca2564ce3f157c47629d6b15e441b82/MANAGED_RUNS.md). Follow the steps below only for custom packages.
+The Dorbit base already includes Python, the GPU stack, the job account and SSH. For a ready-to-run PyTorch example with no Dockerfile, see the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/45fbe48f8c570e81bb1041a57b45f3a94dfbf2bf/MANAGED_RUNS.md). Follow the steps below only for custom packages.
 
 ## 1. Choose a public base
 
@@ -104,4 +104,4 @@ job = dict(
 print(runs.preview(**job))
 ```
 
-Use a saved run ID for submission and retries. For private images, supply `registry_auth` with the pull username and token at submission. See the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/ecd1f6bd3ca2564ce3f157c47629d6b15e441b82/MANAGED_RUNS.md). Submit changed code under a fresh run ID. Rebuild only when the environment changes.
+Use a saved run ID for submission and retries. For private images, supply `registry_auth` with the pull username and token at submission. See the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/45fbe48f8c570e81bb1041a57b45f3a94dfbf2bf/MANAGED_RUNS.md). Submit changed code under a fresh run ID. Rebuild only when the environment changes.

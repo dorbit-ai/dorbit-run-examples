@@ -5,8 +5,10 @@ Train a small PyTorch model on a remote GPU, disconnect and retrieve the result 
 | Example | What to try |
 | --- | --- |
 | [Quickstart](quickstart.py) | Run [linear regression](train.py) on synthetic data. Only `train.py` is sent as input. |
+| [Collect scores as commands finish](outputs.py) | Compare five learning rates on two GPUs and [follow early results](#collect-scores-as-commands-finish). |
 | [Guard benchmark](GUARD.md) | Upload a multi-file MuJoCo Warp project, compare learning rates, reuse setup or request parallel jobs. Guard uses Vast RTX 5090 GPUs. |
 | [Debug a failed job](GUARD.md#debug-an-intentional-failure-over-ssh) | Read logs and open a temporary SSH session. This example deliberately fails and incurs charges. |
+| [Recover on another GPU host](recovery.py) | Run `python recovery.py` for a free preview. On a server that supports automatic recovery, `python recovery.py --submit RUN_ID` authorizes a paid attempt and up to one checkpoint restart. Use a UUID and keep it for status checks. |
 | [Customize an image](image/README.md) | Extend the Dorbit PyTorch, MuJoCo or Guard base with dependencies. |
 
 [Compare GPU input staging and remove a saved dataset](STAGING.md) · [Guard performance report](https://dorbit-ai.github.io/dorbit-run-examples/)
@@ -30,7 +32,7 @@ python -m pip install -r requirements.txt &&
 python -c 'from dorbit import Client; from importlib.metadata import version; print(version("dorbit"), hasattr(Client, "runs"))'
 ```
 
-Expect `0.2.0a7 True`. To try a local operation, run `python quickstart.py init`. It prints a UUID and saves it under `results/ids/`. Running the same command again returns the same ID. No GPU is rented. You can also run the [offline tests](#offline-tests).
+Expect `0.2.0a8 True`. To try a local operation, run `python quickstart.py init`. It prints a UUID and saves it under `results/ids/`. Running the same command again returns the same ID. No GPU is rented. You can also run the [offline tests](#offline-tests).
 
 ### Configure dev access
 
@@ -90,9 +92,29 @@ python quickstart.py result "$RID"
 
 To request a stop use `python quickstart.py cancel "$RID"`. Check status until cleanup is `confirmed` and billing is `settled`. Read `charged_usd` for the final cost. For a failed job, inspect `reason` and `items`. If the outcome is unknown, check for side effects before starting new work. Run `unset DORBIT_API_KEY` when finished.
 
+## Collect scores as commands finish
+
+[outputs.py](outputs.py) trains five small linear models on synthetic data. Two commands can run at once on a shared two-GPU host. Each writes `score.json` under its own `DORBIT_OUTPUT_DIR`. Dorbit collects those files as commands finish. The script checks for new scores every three seconds, then downloads all available outputs, including model weights, into `final/`.
+
+Start with the free preview. Check that `output_backend` is `s3`, review the budget and confirm the deployment has compatible GPUs.
+
+```bash
+python outputs.py
+RID=$(python outputs.py --init)
+echo "$RID"
+```
+
+**Only `--submit` authorizes paid work.** The hourly cap for both GPUs together is USD 2.80 and the total Run cap is USD 1.50.
+
+```bash
+python outputs.py --submit "$RID"
+```
+
+To reconnect, use `python outputs.py --follow "$RID"`. Recover the saved ID with `RID=$(python outputs.py --init)` in the original directory. Each invocation that follows a Run creates a fresh `results/<RUN_ID>/sweep-*/` folder. Scores appear under `task-0/` through `task-4/` as they become available. Fast jobs can finish before the first download. Keep any saved scores if the host fails. Uncollected files can be lost. Final outputs expire 24 hours after settlement starts.
+
 ## Reference
 
-[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/ecd1f6bd3ca2564ce3f157c47629d6b15e441b82/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/ecd1f6bd3ca2564ce3f157c47629d6b15e441b82/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/ecd1f6bd3ca2564ce3f157c47629d6b15e441b82/openapi/gpu-lease.openapi.yaml)
+[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/45fbe48f8c570e81bb1041a57b45f3a94dfbf2bf/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/45fbe48f8c570e81bb1041a57b45f3a94dfbf2bf/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/45fbe48f8c570e81bb1041a57b45f3a94dfbf2bf/openapi/gpu-lease.openapi.yaml)
 
 ## Offline tests
 

@@ -83,3 +83,20 @@ def test_single_file_and_result(monkeypatch, capsys):
     monkeypatch.setenv("DORBIT_API_KEY", "test-key")
     quickstart.main(["result", str(uid)])
     assert json.loads(capsys.readouterr().out)["final_loss"] == 0.003
+
+
+def test_shared_debug_separates_ids_and_task_logs(monkeypatch, capsys):
+    debug.main(["init"])
+    first = UUID(capsys.readouterr().out.strip())
+    debug.main(["init", "--shared"])
+    second = UUID(capsys.readouterr().out.strip())
+    assert first != second
+    spec = debug.example(shared=True)
+    assert spec["gpu_count"] == 2 and len(spec["commands"]) == 2
+    assert "command" not in spec and spec["debug_seconds"] == 120
+    run = SimpleNamespace(follow_logs=lambda **kw: [f'{kw["stream"]} task {kw["task"]}'])
+    monkeypatch.setenv("DORBIT_API_KEY", "test-key")
+    monkeypatch.setattr(debug, "Client", lambda *a, **kw: SimpleNamespace(
+        runs=SimpleNamespace(get={second: run}.__getitem__)))
+    debug.main(["logs", str(second), "--task", "1"])
+    assert capsys.readouterr().out == "stderr task 1"

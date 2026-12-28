@@ -4,7 +4,7 @@ Guard is a small reinforcement learning benchmark. A simulated defender moves it
 
 **Use your own dev account and synthetic data.** Dorbit and the selected GPU host can read your project. Keep credentials out of files, arguments and logs.
 
-Use public or synthetic code and data on the development service. **Any launch candidate can pull the image and read its contents**, even if it loses. Keep proprietary code, weights, data and credentials out of image layers. A width of one still permits sequential replacements. Use a temporary, repository-scoped pull-only token. Dorbit and any host selected to stage a project can read its files.
+Use public or synthetic code and data on the development service. **Any launch candidate can pull the image and read its contents**, even if it loses. Keep proprietary code, weights, data and credentials out of image layers. When you pass `registry_auth`, the server restricts simultaneous launches to one per lease. A width of one still permits sequential replacements. Use a temporary, repository-scoped pull-only token. Dorbit and any host selected to stage a project can read its files.
 
 The demo uses its own image with precompiled kernels. No local Docker installation is needed. For your own project, start with a [general PyTorch or MuJoCo base](image/README.md). You can keep training code in your local project.
 
@@ -124,11 +124,11 @@ Check status with the same ID. Once complete, run `python pilot.py fetch "$RID"`
 
 ## What runs on the host
 
-In [pilot.py](pilot.py), `project=ROOT / "sample"` sends the four files allowed by [sample/.dorbitignore](sample/.dorbitignore). The SDK adds generated `initial.f32` and `manifest.json` supplied through `inputs`. The six files total about 2.12 MiB. Review included and excluded paths with the local `runs.preview_files()` example in the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/ecd1f6bd3ca2564ce3f157c47629d6b15e441b82/MANAGED_RUNS.md#preview-a-local-project). The service can reuse matching project files on the same account for up to 24 hours from the start of settlement. Calling `retire()` removes that Run's copy early. A different Run that already linked the same file keeps its own copy until its own cleanup. Reuse saves the upload to Dorbit. Transfer to a new GPU may still be needed. Keep a local source copy. The `outputs=["results/"]` request collects the output directory. Guard uses ordinary outputs for its metrics, policy and setup ID. The separate checkpoint options below are for your own training code.
+In [pilot.py](pilot.py), `project=ROOT / "sample"` sends the four files allowed by [sample/.dorbitignore](sample/.dorbitignore). The SDK adds generated `initial.f32` and `manifest.json` supplied through `inputs`. The six files total about 2.12 MiB. Review included and excluded paths with the local `runs.preview_files()` example in the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/45fbe48f8c570e81bb1041a57b45f3a94dfbf2bf/MANAGED_RUNS.md#preview-a-local-project). The service can reuse matching project files on the same account for up to 24 hours from the start of settlement. Calling `retire()` removes that Run's copy early. A different Run that already linked the same file keeps its own copy until its own cleanup. Reuse saves the upload to Dorbit. Transfer to a new GPU may still be needed. Keep a local source copy. The `outputs=["results/"]` request collects the output directory. Guard uses ordinary outputs for its metrics, policy and setup ID. The separate checkpoint options below are for your own training code.
 
 For a separate comparison with 64 MiB of extra data and a storage-aware image, see [provider staging](STAGING.md).
 
-The benchmark uses the public Guard example image pinned by SHA-256 in `pilot.IMAGE`. Check `resolved_image` against this value or the digest you supplied via `--image`. Guard assumes the example's Linux/amd64 image, `/opt/conda/bin/python3`, the GPU libraries in `/opt/guard` and the SM 120 kernel seed in `/opt/guard-seed/cubin`. Local installation needs only the pinned SDK and NumPy. Setup uses the staged project files and writes a marker. It does not install GPU dependencies. For your own project, see the [SDK project example](https://github.com/dorbit-ai/dorbit-sdk/blob/ecd1f6bd3ca2564ce3f157c47629d6b15e441b82/MANAGED_RUNS.md). All Dorbit bases include the SSH service. Docker Hub and GHCR tags can move. Choose a digest for reproducibility.
+The benchmark uses the public Guard example image pinned by SHA-256 in `pilot.IMAGE`. Check `resolved_image` against this value or the digest you supplied via `--image`. Guard assumes the example's Linux/amd64 image, `/opt/conda/bin/python3`, the GPU libraries in `/opt/guard` and the SM 120 kernel seed in `/opt/guard-seed/cubin`. Local installation needs only the pinned SDK and NumPy. Setup uses the staged project files and writes a marker. It does not install GPU dependencies. For your own project, see the [SDK project example](https://github.com/dorbit-ai/dorbit-sdk/blob/45fbe48f8c570e81bb1041a57b45f3a94dfbf2bf/MANAGED_RUNS.md). All Dorbit bases include the SSH service. Docker Hub and GHCR tags can move. Choose a digest for reproducibility.
 
 For retries, keep the original working directory, Run ID and image reference. If you change the image or code, use a fresh ID.
 
@@ -184,13 +184,13 @@ For periodic snapshots, atomically replace the selected file while training. The
 
 Final collection happens after the command ends and uses remaining lease time. GPU charges continue during transfer. A host failure can prevent collection. Check `items[index].checkpoint_output` and `missing_outputs` in status. Use a trusted local directory and a separate destination for each file. After an interrupted download, repeat the call with the same target to resume verified chunks. This resumes file transfer. Resuming training requires your own restore command and another Run.
 
-Retention starts when settlement begins. Ordinary files and periodic snapshots expire after **24 hours**. The final file also defaults to 24 hours. To keep it longer, set `checkpoint_retention_seconds` explicitly for that Run, from 86400 through 604800 seconds. Only the final file and its retrieval metadata get the extension. Check `outputs_expire_at` and `checkpoint_expires_at` and keep a local backup. See the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/ecd1f6bd3ca2564ce3f157c47629d6b15e441b82/MANAGED_RUNS.md) for storage limits and the [HTTP contract](https://github.com/dorbit-ai/dorbit-sdk/blob/ecd1f6bd3ca2564ce3f157c47629d6b15e441b82/openapi/gpu-lease.openapi.yaml) for request fields.
+Retention starts when settlement begins. Ordinary files and periodic snapshots expire after **24 hours**. The final file also defaults to 24 hours. To keep it longer, set `checkpoint_retention_seconds` explicitly for that Run, from 86400 through 604800 seconds. Only the final file and its retrieval metadata get the extension. Check `outputs_expire_at` and `checkpoint_expires_at` and keep a local backup. See the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/45fbe48f8c570e81bb1041a57b45f3a94dfbf2bf/MANAGED_RUNS.md) for storage limits and the [HTTP contract](https://github.com/dorbit-ai/dorbit-sdk/blob/45fbe48f8c570e81bb1041a57b45f3a94dfbf2bf/openapi/gpu-lease.openapi.yaml) for request fields.
 
 ## Debug an intentional failure over SSH
 
-This optional example uses a single GPU and the same project as Guard. It tries to open a missing configuration file. Preview includes a two-minute inspection window in the lease budget. Enable SSH before submission with `debug_seconds` (1–600) for one command on one GPU. An authorized SSH user has unrestricted shell access as the job user. The extra inspection time can incur GPU charges.
+This optional example uses a single GPU and the same project as Guard. It tries to open a missing configuration file. Preview includes a two-minute inspection window in the lease budget. Enable SSH before submission with `debug_seconds` (1–600) for work on one host, including shared GPU groups. An authorized SSH user has unrestricted shell access as the job user. The extra inspection time can incur GPU charges.
 
-Use `env` only for non-sensitive settings. The development API disables SSH debugging and stored stdout and stderr when you supply `secrets` or `registry_auth`. Use short-lived, least-privilege credentials and never include them in project files, commands or collected outputs. A private image does not hide your code from the service or GPU host.
+Use `env` only for non-sensitive settings. Supplying `secrets` or `registry_auth` disables SSH and suppresses logs by default. On supporting servers, `redacted_logs=True` allows literal credential filtering for trusted jobs. Transformed values can still leak. Use short-lived, least-privilege credentials and never include them in project files, commands or collected outputs. A private image does not hide your code from the service or GPU host.
 
 ```bash
 python debug.py preview
@@ -223,9 +223,25 @@ To open an interactive shell from a Mac or Linux terminal during that window, ru
 python debug.py ssh "$DEBUG_ID"
 ```
 
+To inspect two commands sharing a two-GPU host, use the latest SDK and a server supporting shared-host debugging. Preview and initialize a separate ID.
+
+```bash
+python debug.py preview --shared
+SHARED_ID=$(python debug.py init --shared)
+```
+
+**The next submission starts a paid example capped at USD 1.00.** The second command deliberately fails. Check each task's index, slot, GPU assignment and exit code in status. Both commands share a filesystem and job-user access.
+
+```bash
+python debug.py submit "$SHARED_ID" --shared
+python debug.py logs "$SHARED_ID" --task 1
+python debug.py status "$SHARED_ID"
+python debug.py inspect "$SHARED_ID"
+```
+
 Each connection creates a temporary Ed25519 key in memory. Dorbit verifies the account and active allocation and signs the public key. The SDK verifies the gateway host key. You never need to register a personal SSH key. Anyone with a suitably scoped key for this account can modify the live environment.
 
-Leaving the shell does not stop billing. To end the inspection early, run `python debug.py cancel "$DEBUG_ID"`. Cancellation changes the final state to cancelled. Check for available outputs. Training failures allow partial output capture before inspection. A setup failure can leave no outputs. Otherwise expect a failed job once the inspection window ends. Run `python debug.py status "$DEBUG_ID"` again and check for confirmed cleanup and settled billing. The saved logs remain readable after the GPU is gone. See the [Python examples](https://github.com/dorbit-ai/dorbit-sdk/blob/ecd1f6bd3ca2564ce3f157c47629d6b15e441b82/MANAGED_RUNS.md#inspect-progress-and-failures) for setup logs, individual commands and an interactive terminal.
+Leaving the shell does not stop billing. To end the inspection early, run `python debug.py cancel "$DEBUG_ID"`. Cancellation changes the final state to cancelled. Check for available outputs. Training failures allow partial output capture before inspection. A setup failure can leave no outputs. Otherwise expect a failed job once the inspection window ends. Run `python debug.py status "$DEBUG_ID"` again and check for confirmed cleanup and settled billing. The saved logs remain readable after the GPU is gone. See the [Python examples](https://github.com/dorbit-ai/dorbit-sdk/blob/45fbe48f8c570e81bb1041a57b45f3a94dfbf2bf/MANAGED_RUNS.md#inspect-progress-and-failures) for setup logs, individual commands and an interactive terminal.
 
 For an expired ID or a confirmed `retry_new_id` outcome, review the previous work before authorizing another run. Use an unused trial number with `python debug.py init --trial 2` or `python pilot.py init --case shared --trial 2`. Always check unknown outcomes for external side effects first.
 
