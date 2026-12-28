@@ -17,21 +17,40 @@ When launching multiple hosts, Dorbit can favor a stable Vast machine with a mat
 
 ## Preview for free
 
+Choose one provider for the comparison. Run its preview block and keep using the same Bash session for the three submissions. The total cap stays at USD 0.80 per Run.
+
+| Provider | Hourly cap | Option for `preview` and `submit` |
+| --- | ---: | --- |
+| Vast (default) | USD 1.50 | `--provider vast` or omit the option |
+| RunPod | USD 1.80 | `--provider runpod` |
+
+**Vast**
+
 ```bash
-python staging.py preview --size-mib 512
+PROVIDER=vast
+python staging.py preview --size-mib 512 --provider "$PROVIDER"
 ```
+
+**RunPod**
+
+```bash
+PROVIDER=runpod
+python staging.py preview --size-mib 512 --provider "$PROVIDER"
+```
+
+Each `submit` below reads `$PROVIDER` from your shell. You can omit `--max-hourly-usd`. Preview does not save your options or reserve a GPU. Check `compatible` and `admission_blocker` before submitting.
 
 Check `staging.eligible_bytes`, `staging.available_copies` and the cost estimate. Zero eligible bytes means the deployment, account or workload cannot use a GPU volume. A project too large for the 10 GB volume can still reuse an eligible S3 upload. `available_copies` counts idle GPU volumes only. Check `s3_max_retention_seconds` in the staging preview for server support, then use `python staging.py list` for actual copies and deadlines. Preview does not create a volume.
 
 ## Run a control and two repeats
 
-Each `submit` requests a new paid Run with a default hourly cap of USD 1.50 and a total cap of USD 0.80. The three Runs together have a USD 2.40 compute limit. The per-copy storage estimate shows what one retention interval could cost at the maximum rate. Storage is free during the dev trial, so only compute counts toward the cap. A volume can stay attached past expiry until the Run finishes. Run each block separately and wait for completion before requesting the next lease.
+Each `submit` requests a new paid Run capped at USD 0.80. The three Runs together have a USD 2.40 compute limit. The per-copy storage estimate shows what one retention interval could cost at the maximum rate. Storage is free during the dev trial, so only compute counts toward the cap. A volume can stay attached past expiry until the Run finishes. Run each block separately and wait for completion before requesting the next lease.
 
 **1. Start with a control.** Replace `1`, `2` and `3` with unused trial numbers if you have used them before, even for a different size. Choose a dataset with no retained copy. If you already ran this example, inspect your inventory first. `--no-staging` skips provider volumes and creates no new retained S3 copy. It can still reuse an existing S3 upload.
 
 ```bash
 CONTROL=$(python staging.py init 1) &&
-python staging.py submit "$CONTROL" --size-mib 512 --no-staging &&
+python staging.py submit "$CONTROL" --provider "$PROVIDER" --size-mib 512 --no-staging &&
 python staging.py wait "$CONTROL"
 ```
 
@@ -39,7 +58,7 @@ python staging.py wait "$CONTROL"
 
 ```bash
 FIRST=$(python staging.py init 2) &&
-python staging.py submit "$FIRST" --size-mib 512 --retention 3600 &&
+python staging.py submit "$FIRST" --provider "$PROVIDER" --size-mib 512 --retention 3600 &&
 python staging.py wait "$FIRST"
 ```
 
@@ -49,7 +68,7 @@ Before you repeat, run `python staging.py list`. Check the `s3` entry and its `e
 
 ```bash
 REPEAT=$(python staging.py init 3) &&
-python staging.py submit "$REPEAT" --size-mib 512 --retention 3600 &&
+python staging.py submit "$REPEAT" --provider "$PROVIDER" --size-mib 512 --retention 3600 &&
 python staging.py wait "$REPEAT"
 ```
 
@@ -57,17 +76,21 @@ Compare `submit_to_accept_s`, `stage_seconds` and `submit_to_training_upper_s`. 
 
 To isolate the GPU transfer, repeat step 1 with a **new trial number** while the S3 copy is live. This additional Run is billable under the same limits. Confirm the same `reused_input_bytes` as the staged repeat. To measure another full upload, first remove only this test dataset as described below.
 
-The default provider is Vast. To compare RunPod instead, add `--provider runpod` to preview and every submit, using fresh trial numbers. Availability varies. A missing or busy volume can trigger an ordinary transfer. A hit skips the large-file download but still requires verification and a local copy. GPU acquisition and image startup can still dominate.
+Use fresh trial numbers when switching providers. Availability varies. A missing or busy volume can trigger an ordinary transfer. A hit skips the large-file download but still requires verification and a local copy. GPU acquisition and image startup can still dominate.
 
-If `wait_reason` is `hourly_cap`, the preview found offers that meet the other placement criteria at a higher price. Check `lowest_observed_hourly_usd`. This is a snapshot and inventory can be incomplete. The example never changes your cap automatically.
+## Adjust the hourly cap
 
-For example, if the lowest price observed was USD 1.534348/hour and USD 1.54/hour is acceptable, try a second free preview.
+`--max-hourly-usd` overrides the provider default. For example, to keep the previous RunPod cap, preview with a lower limit.
 
-```sh
-python staging.py preview --size-mib 512 --provider runpod --max-hourly-usd 1.54
+```bash
+python staging.py preview --size-mib 512 --provider runpod --max-hourly-usd 1.50
 ```
 
-To use the new cap for a paid Run, pass the same options to `submit` with a fresh trial ID. The USD 0.80 total limit still applies. If a higher hourly cap would require a reservation above that total, the preview reports `no_affordable_plan`. Lower the hourly cap to reduce the required reservation. Waiting alone will not change this limit. If the preview has no choices, wait and preview again or try another provider.
+Use the same options for `submit`. If `wait_reason` is `hourly_cap`, check `lowest_observed_hourly_usd` and preview again with a price you accept. Supply changes and the example never raises your cap automatically. If the required reservation exceeds USD 0.80, the preview reports `no_affordable_plan`. Lower the hourly cap to reduce the reservation.
+
+## Resume or retry
+
+For a retry after updating the example, use the original Run ID, provider, limits and other options. If you previously used the RunPod default of USD 1.50, pass `--max-hourly-usd 1.50` explicitly. Use a fresh trial number when changing the limit.
 
 Retiring the original Run prevents new reuse of its S3 upload. GPU volumes keep their own deadlines.
 
@@ -100,7 +123,8 @@ job = dict(
     image="dorbitai/run-base:pytorch-2.8.0-cu128-r2",
     command=["python", "train.py"],
     expected_seconds=300,
-    max_hourly_usd="1.50",
+    clouds=["runpod"],
+    max_hourly_usd="1.80",
     max_total_usd="0.80",
     staging=True,
     staging_retention_seconds=3600,

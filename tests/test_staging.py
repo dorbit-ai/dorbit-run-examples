@@ -22,7 +22,11 @@ def test_control_and_staged_inputs_are_identical():
     assert not control["staging"] and job["staging"]
     assert job["staging_retention_seconds"] == 7200
     assert job["runtime_image"] == staging.IMAGE
-    assert staging.workload(provider="runpod")["clouds"] == ["runpod"]
+    assert job["max_hourly_usd"] == "1.50"
+    runpod = staging.workload(provider="runpod")
+    assert runpod["clouds"] == ["runpod"]
+    assert runpod["max_hourly_usd"] == "1.80"
+    assert job["max_total_usd"] == runpod["max_total_usd"] == "0.80"
 
 
 def test_init_does_not_submit_or_require_credentials(monkeypatch, tmp_path, capsys):
@@ -110,6 +114,38 @@ def test_concurrent_init_returns_one_complete_uuid(monkeypatch, tmp_path):
     assert len(set(ids)) == 1
 
 
+@pytest.mark.parametrize("options,provider,hourly", [
+    ([], "vast", "1.50"),
+    (["--provider", "runpod"], "runpod", "1.80"),
+    (["--provider", "runpod", "--no-staging"], "runpod", "1.80"),
+    (["--provider", "runpod", "--max-hourly-usd", "1.50"], "runpod", "1.50"),
+    (["--provider", "vast", "--max-hourly-usd", "1.65"], "vast", "1.65"),
+])
+def test_preview_and_submit_use_same_limits(monkeypatch, tmp_path, capsys, options, provider, hourly):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DORBIT_API_KEY", "fixture")
+    monkeypatch.setattr(staging, "_write_dataset", lambda path, size: "0" * 64)
+    uid = uuid4()
+    calls = []
+
+    def preview(**job):
+        calls.append(("preview", job["clouds"], job["max_hourly_usd"], job["max_total_usd"]))
+        return {"compatible": 1}
+
+    def submit(**job):
+        assert job["run_id"] == uid
+        calls.append(("submit", job["clouds"], job["max_hourly_usd"], job["max_total_usd"]))
+        return SimpleNamespace(id=uid)
+
+    runs = SimpleNamespace(preview=preview, submit=submit)
+    monkeypatch.setattr(staging, "Client", lambda *a, **kw: SimpleNamespace(runs=runs))
+    args = ["--size-mib", "512", *options]
+    assert staging.main(["preview", *args]) == 0
+    assert staging.main(["submit", str(uid), *args]) == 0
+    assert calls == [(action, [provider], hourly, "0.80") for action in ("preview", "submit")]
+    assert f"USD {hourly}/hour cap" in capsys.readouterr().out
+
+
 def test_preview_explains_hourly_cap_without_resubmitting(monkeypatch, capsys):
     import json
 
@@ -125,9 +161,10 @@ def test_preview_explains_hourly_cap_without_resubmitting(monkeypatch, capsys):
     client = SimpleNamespace(runs=SimpleNamespace(preview=preview))
     monkeypatch.setattr(staging, "Client", lambda *a, **kw: client)
     args = ["preview", "--provider", "runpod"]
-    assert staging.main(args) == 0
+    assert staging.main([*args, "--max-hourly-usd", "1.50"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert "--max-hourly-usd 1.54" in report["hint"]
+    assert "USD 1.50/hour" in report["hint"]
     assert requests == [("1.50", "0.80")]
     assert staging.main([*args, "--max-hourly-usd", "1.54"]) == 0
     assert "hint" not in json.loads(capsys.readouterr().out)

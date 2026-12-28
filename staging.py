@@ -18,6 +18,7 @@ from common import DEV, dev_key, ticket
 
 # Use the storage-aware release while keeping the original benchmark reproducible.
 IMAGE = "docker.io/dorbitai/run-base@sha256:0c3aaa177da059a1cf3370f9cdb79b4fae9c5a1d71b1c3be3a95fb755339c8fd"
+HOURLY_CAPS = {"vast": "1.50", "runpod": "1.80"}
 
 
 def _configure(job, digest, *, provider, retention, staging):
@@ -30,6 +31,7 @@ def _configure(job, digest, *, provider, retention, staging):
     job.update(
         name="guard-storage" if staging else "guard-control",
         clouds=[provider],
+        max_hourly_usd=HOURLY_CAPS[provider],
         require_full_probe=provider == "vast",
         staging=staging,
     )
@@ -90,10 +92,11 @@ def main(argv=None):
         p = commands.add_parser(name)
         if name == "submit":
             p.add_argument("run_id", type=UUID)
-        p.add_argument("--provider", choices=("vast", "runpod"), default="vast")
+        p.add_argument("--provider", choices=tuple(HOURLY_CAPS), default="vast")
         p.add_argument(
-            "--max-hourly-usd", type=hourly_limit, default="1.50",
-            help="Hourly compute cap in USD (default 1.50). The total limit stays at USD 0.80.",
+            "--max-hourly-usd", type=hourly_limit,
+            help=f"Hourly compute cap in USD (Vast {HOURLY_CAPS['vast']}, "
+                 f"RunPod {HOURLY_CAPS['runpod']}). The total limit stays at USD 0.80.",
         )
         p.add_argument("--size-mib", choices=(64, 512, 1024), type=int, default=64,
                        help="Synthetic dataset size. Larger tests use temporary disk space.")
@@ -154,14 +157,16 @@ def execute(args, parser, runs):
             retention=args.retention or 3600,
             staging=not args.no_staging,
         ) as job:
-            job["max_hourly_usd"] = args.max_hourly_usd
+            if args.max_hourly_usd is not None:
+                job["max_hourly_usd"] = args.max_hourly_usd
+            hourly = job["max_hourly_usd"]
             if args.action == "preview":
                 data = runs.preview(**job)
                 observed = data.get("lowest_observed_hourly_usd")
                 if data.get("wait_reason") == "hourly_cap" and observed:
                     limit = Decimal(observed).quantize(Decimal("0.01"), rounding=ROUND_CEILING)
                     data["hint"] = (
-                        f"No match under USD {args.max_hourly_usd}/hour. "
+                        f"No match under USD {hourly}/hour. "
                         f"Lowest observed: USD {observed}/hour. Supply can change. "
                         f"Wait or preview with --max-hourly-usd {limit} if within budget. "
                         "The USD 0.80 total cap can still rule out this price."
@@ -169,7 +174,7 @@ def execute(args, parser, runs):
             else:
                 print(
                     f"Submitting {args.run_id} with a USD {job['max_total_usd']} limit "
-                    f"and a USD {args.max_hourly_usd}/hour cap",
+                    f"and a USD {hourly}/hour cap",
                     flush=True,
                 )
                 pilot.stamp(args.run_id, "submit")

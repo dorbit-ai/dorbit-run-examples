@@ -7,11 +7,12 @@ Train a small PyTorch model on a remote GPU, disconnect and retrieve the result 
 | [Quickstart](quickstart.py) | Run [linear regression](train.py) on synthetic data. Only `train.py` is sent as input. |
 | [Collect scores as commands finish](outputs.py) | Compare five learning rates on two GPUs and [follow early results](#collect-scores-as-commands-finish). |
 | [Guard benchmark](GUARD.md) | Upload a multi-file MuJoCo Warp project, compare learning rates, reuse setup or request parallel jobs. Guard uses Vast RTX 5090 GPUs. |
+| [Input staging](STAGING.md#preview-for-free) | Compare repeated uploads on Vast or RunPod. Try `python staging.py preview --provider runpod` for a free preview. |
 | [Debug a failed job](GUARD.md#debug-an-intentional-failure-over-ssh) | Read logs and open a temporary SSH session. This example deliberately fails and incurs charges. |
 | [Recover on another GPU host](recovery.py) | [Resume a counter from a checkpoint](#recover-on-another-gpu-host) after a confirmed host loss. |
 | [Customize an image](image/README.md) | Extend the Dorbit PyTorch, MuJoCo or Guard base with dependencies. |
 
-[Reuse S3 uploads and GPU data, compare training start and remove a dataset](STAGING.md) · [Guard performance report](https://dorbit-ai.github.io/dorbit-run-examples/)
+[Guard performance report](https://dorbit-ai.github.io/dorbit-run-examples/) · [512 MiB staging results](https://dorbit-ai.github.io/dorbit-run-examples/#staging-512)
 
 ## Setup
 
