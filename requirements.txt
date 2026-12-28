@@ -1,2 +1,2 @@
-dorbit @ git+https://github.com/dorbit-ai/dorbit-sdk.git@e4f843000afb66ed945f5e9cbca70f2a7c532271
+dorbit @ git+https://github.com/dorbit-ai/dorbit-sdk.git@79518bfccac64cb54b829f20272ddd9f6d43b1bd
 numpy==2.2.6
