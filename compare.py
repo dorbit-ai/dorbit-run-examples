@@ -25,6 +25,10 @@ pathlib.Path("check.json").write_text(json.dumps({"count": count.value, "gpu": g
 """
 
 
+class LocalSetupError(ValueError):
+    """A fixed message that does not contain remote data or credentials."""
+
+
 def job(args):
     spec = dict(
         clouds=[args.provider],
@@ -41,7 +45,7 @@ def job(args):
     if getattr(args, "train", False):
         script = Path(__file__).with_name("compare_train.py")
         if script.is_symlink() or not script.is_file():
-            raise ValueError("Restore compare_train.py before running the training comparison")
+            raise LocalSetupError("Restore compare_train.py before running the training comparison")
         spec.update(
             runtime_image=IMAGE,
             command=["/opt/conda/bin/python3", "train.py"],
@@ -123,7 +127,7 @@ def main(argv=None):
             p.add_argument("id", type=UUID)
         workload = p.add_mutually_exclusive_group()
         workload.add_argument("--train", action="store_true", help="Train for 65 seconds on the pinned image")
-        workload.add_argument("--image", help="Public image digest for the CUDA check")
+        workload.add_argument("--image", help="Fully qualified public image with a SHA-256 digest for the CUDA check")
         p.add_argument("--model", help="Optional canonical GPU identifier")
         p.add_argument("--max-hourly-usd", default="1.50")
         p.add_argument("--max-total-usd", default="1.00")
@@ -135,7 +139,10 @@ def main(argv=None):
         if args.trial < 1:
             parser.error("Use a positive trial number")
         prefix = "compare-train" if args.train else "compare"
-        print(ticket(f"{prefix}-{args.provider}", args.trial))
+        try:
+            print(ticket(f"{prefix}-{args.provider}", args.trial))
+        except (OSError, ValueError):
+            parser.error("Check that results/ids is writable and contains valid IDs without symbolic links")
         return 0
 
     runs = Client(DEV, dev_key(parser), timeout=90).runs
@@ -147,6 +154,10 @@ def main(argv=None):
             except (TimeoutError, DorbitError, httpx.HTTPError, ValueError) as exc:
                 row = {"id": str(uid), "error": type(exc).__name__,
                        "hint": "Check status. Waiting never cancels a Run."}
+                if isinstance(exc, DorbitError):
+                    row["status"] = exc.status
+                    if re.fullmatch(r"[a-zA-Z0-9_]{1,64}", str(exc.code)):
+                        row["code"] = exc.code
             print(json.dumps(row), flush=True)
             failed |= not (row.get("verified") and row.get("cleanup") == "confirmed"
                            and row.get("dev_charged_usd") is not None)
@@ -163,9 +174,12 @@ def main(argv=None):
         return 0
     if (not quote.get("compatible") or quote.get("admission_blocker")
             or quote.get("resolved_image") != args.image or not quote.get("choices")
-            or any(c.get("provider") != args.provider for c in quote["choices"])):
+            or any(c.get("provider") != args.provider or (args.model and c.get("model") != args.model)
+                   for c in quote["choices"])):
         raise SystemExit("No matching preview. Review the provider, budget and account access.")
-    print(f"Submitting {args.id} on {args.provider} (USD {args.max_total_usd} cap)", flush=True)
+    workload = "training" if args.train else "CUDA check"
+    print(f"Submitting {args.id} on {args.provider} ({workload}, {args.model or 'any eligible GPU'}, "
+          f"USD {args.max_hourly_usd}/hour, USD {args.max_total_usd} total cap)", flush=True)
     run = runs.submit(run_id=args.id, **spec)
     flag = " --train" if args.train else ""
     print(f"Accepted {run.id}. Run python compare.py report {run.id}{flag}")
@@ -175,6 +189,8 @@ def main(argv=None):
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
+    except LocalSetupError as exc:
+        raise SystemExit(str(exc)) from None
     except (DorbitError, httpx.HTTPError, ValueError, OSError) as exc:
         label = f"Dorbit {exc.status} {exc.code}" if isinstance(exc, DorbitError) else type(exc).__name__
         raise SystemExit(f"{label}. Check any submitted ID before retrying with identical settings.") from None

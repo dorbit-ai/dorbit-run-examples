@@ -124,7 +124,7 @@ def market(monkeypatch):
         return {
             "compatible": True,
             "resolved_image": spec["runtime_image"],
-            "choices": [{"provider": spec["clouds"][0]}],
+            "choices": [{"provider": spec["clouds"][0], "model": (spec["models"] or [None])[0]}],
         }
 
     def submit(*, run_id, **spec):
@@ -311,3 +311,27 @@ def test_incomplete_or_invalid_training_metrics_cannot_verify(bad):
         outputs=lambda: {"check.json": json.dumps(check).encode()},
     )
     assert not compare.measure(run, train=True)["verified"]
+
+
+def test_compare_reports_api_code_without_remote_message(market, capsys):
+    runs, quotes, submissions = market
+
+    def missing(uid):
+        raise compare.DorbitError(404, "run_not_found", "private remote text")
+
+    runs.get = missing
+    assert compare.main(["report", str(uuid4())]) == 1
+    output = capsys.readouterr().out
+    assert "private remote text" not in output
+    assert json.loads(output)["code"] == "run_not_found"
+    assert json.loads(output)["status"] == 404
+    assert not quotes and not submissions
+
+
+def test_compare_declines_mismatched_gpu(market):
+    runs, _, submissions = market
+    preview = runs.preview
+    runs.preview = lambda **s: preview(**s) | {"choices": [{"provider": "salad", "model": "other"}]}
+    with pytest.raises(SystemExit, match="No matching preview"):
+        compare.main(["submit", "salad", str(uuid4()), "--model", "RTX5090_PCIE_32GB"])
+    assert not submissions
