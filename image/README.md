@@ -1,6 +1,6 @@
 # Extend a Dorbit base image
 
-The Dorbit base already includes Python, the GPU stack, the job account and SSH. For a ready-to-run PyTorch example with no Dockerfile, see the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/df25cda1e7ee1d7d52dd7836d003933228d4049f/MANAGED_RUNS.md). Follow the steps below only for custom packages.
+The Dorbit base already includes Python, the GPU stack, the job account and SSH. For a ready-to-run PyTorch example with no Dockerfile, see the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/16c95835453069348dad59b20077e4424407e457/MANAGED_RUNS.md). Follow the steps below only for custom packages.
 
 ## 1. Choose a public base
 
@@ -25,7 +25,7 @@ docker run --rm -i --platform linux/amd64 --network none --user tenant \
   dorbitai/run-base:mujoco-4.2.0-cu128-render-r1 - < image/render.py
 ```
 
-To run the same check in a Managed Run, start with a free preview. Use the [dev access instructions](../README.md#configure-dev-access) to set the key.
+Managed commands can start with a clean environment. The explicit Python path below loads the bundled simulation libraries even when SSH omits the image environment. Start with a free preview. Use the [dev access instructions](../README.md#configure-dev-access) to set the key.
 
 ```python
 from pathlib import Path
@@ -34,7 +34,7 @@ from dorbit import Client
 
 runs = Client("https://dev.dorbit.ai/api/compute/v1", os.environ["DORBIT_API_KEY"]).runs
 job = dict(
-    command=["python", "render.py"],
+    command=["env", "PYTHONPATH=/opt/guard", "/opt/conda/bin/python3", "render.py"],
     inputs={"render.py": Path("image/render.py").read_bytes()},
     image="dorbitai/run-base:mujoco-4.2.0-cu128-render-r1",
     env={"MUJOCO_GL": "osmesa"},
@@ -146,4 +146,4 @@ job = dict(
 print(runs.preview(**job))
 ```
 
-Use a saved run ID for submission and retries. For private images, supply `registry_auth` with the pull username and token at submission. See the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/df25cda1e7ee1d7d52dd7836d003933228d4049f/MANAGED_RUNS.md). Submit changed code under a fresh run ID. Rebuild only when the environment changes.
+Use a saved run ID for submission and retries. For private images, supply `registry_auth` with the pull username and token at submission. See the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/16c95835453069348dad59b20077e4424407e457/MANAGED_RUNS.md). Submit changed code under a fresh run ID. Rebuild only when the environment changes.

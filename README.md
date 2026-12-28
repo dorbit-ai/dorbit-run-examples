@@ -162,7 +162,7 @@ These steps do not submit jobs. With your [dev key configured](#configure-dev-ac
 
 ## Reference
 
-[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/df25cda1e7ee1d7d52dd7836d003933228d4049f/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/df25cda1e7ee1d7d52dd7836d003933228d4049f/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/df25cda1e7ee1d7d52dd7836d003933228d4049f/openapi/gpu-lease.openapi.yaml)
+[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/16c95835453069348dad59b20077e4424407e457/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/16c95835453069348dad59b20077e4424407e457/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/16c95835453069348dad59b20077e4424407e457/openapi/gpu-lease.openapi.yaml)
 
 ## Offline tests
 
