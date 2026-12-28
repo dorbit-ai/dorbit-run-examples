@@ -1,6 +1,6 @@
 # Extend a Dorbit base image
 
-The Dorbit base already includes Python, the GPU stack, the job account and SSH. For a ready-to-run PyTorch example with no Dockerfile, see the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/16c95835453069348dad59b20077e4424407e457/MANAGED_RUNS.md). Follow the steps below only for custom packages.
+The Dorbit base already includes Python, the GPU stack, the job account and SSH. For a ready-to-run PyTorch example with no Dockerfile, see the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/adb30dfbd748aba300ad39c9cfd04913d50ff3a2/MANAGED_RUNS.md). Follow the steps below only for custom packages.
 
 ## 1. Choose a public base
 
@@ -15,7 +15,7 @@ The [image list](https://hub.docker.com/r/dorbitai/run-base/tags) also includes 
 
 ### Render without a display
 
-Both render images add `libegl1`, `libgl1`, `libopengl0`, `libosmesa6` and Mesa drivers. The MuJoCo render image also includes Python OpenGL bindings. You can use it directly without building a Dockerfile. Use `MUJOCO_GL=osmesa` for CPU rendering. Try `egl` when the host exposes a suitable EGL device. EGL alone does not guarantee GPU acceleration.
+The remote example rents a GPU. Its OSMesa check uses the CPU and verifies a single frame. Both render images add `libegl1`, `libgl1`, `libopengl0`, `libosmesa6` and Mesa drivers. The MuJoCo render image also includes Python OpenGL bindings. You can use it directly without building a Dockerfile. Use `MUJOCO_GL=osmesa` for CPU rendering. Try `egl` when the host exposes a suitable EGL device. EGL alone does not guarantee GPU acceleration.
 
 From the repository root, verify a frame locally using Docker on Linux/amd64 or with amd64 emulation. This test uses synthetic geometry. It needs no GPU.
 
@@ -146,4 +146,4 @@ job = dict(
 print(runs.preview(**job))
 ```
 
-Use a saved run ID for submission and retries. For private images, supply `registry_auth` with the pull username and token at submission. See the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/16c95835453069348dad59b20077e4424407e457/MANAGED_RUNS.md). Submit changed code under a fresh run ID. Rebuild only when the environment changes.
+Use a saved run ID for submission and retries. For private images, supply `registry_auth` with the pull username and token at submission. See the [SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/adb30dfbd748aba300ad39c9cfd04913d50ff3a2/MANAGED_RUNS.md). Submit changed code under a fresh run ID. Rebuild only when the environment changes.

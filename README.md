@@ -36,7 +36,7 @@ python -m pip install -r requirements.txt &&
 python -c 'from dorbit import Client; from importlib.metadata import version; print(version("dorbit"), hasattr(Client, "runs"))'
 ```
 
-Expect `0.2.0a8 True`. To try a local operation, run `python quickstart.py init`. It prints a UUID and saves it under `results/ids/`. Running the same command again returns the same ID. No GPU is rented. You can also run the [offline tests](#offline-tests).
+Expect `0.2.0a9 True`. If you are updating an existing checkout, pull the latest changes and run `python -m pip install --upgrade -r requirements.txt` in your environment. To try a local operation, run `python quickstart.py init`. It prints a UUID and saves it under `results/ids/`. Running the same command again returns the same ID. No GPU is rented. You can also run the [offline tests](#offline-tests).
 
 ### Configure dev access
 
@@ -162,7 +162,7 @@ These steps do not submit jobs. With your [dev key configured](#configure-dev-ac
 
 ## Reference
 
-[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/16c95835453069348dad59b20077e4424407e457/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/16c95835453069348dad59b20077e4424407e457/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/16c95835453069348dad59b20077e4424407e457/openapi/gpu-lease.openapi.yaml)
+[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/adb30dfbd748aba300ad39c9cfd04913d50ff3a2/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/adb30dfbd748aba300ad39c9cfd04913d50ff3a2/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/adb30dfbd748aba300ad39c9cfd04913d50ff3a2/openapi/gpu-lease.openapi.yaml)
 
 ## Offline tests
 
