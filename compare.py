@@ -2,7 +2,9 @@
 
 import argparse
 import json
+import math
 import re
+from pathlib import Path
 from uuid import UUID
 
 import httpx
@@ -24,7 +26,7 @@ pathlib.Path("check.json").write_text(json.dumps({"count": count.value, "gpu": g
 
 
 def job(args):
-    return dict(
+    spec = dict(
         clouds=[args.provider],
         runtime_image=args.image,
         models=[args.model] if args.model else [],
@@ -36,13 +38,43 @@ def job(args):
         max_hourly_usd=args.max_hourly_usd,
         max_total_usd=args.max_total_usd,
     )
+    if getattr(args, "train", False):
+        script = Path(__file__).with_name("compare_train.py")
+        if script.is_symlink() or not script.is_file():
+            raise ValueError("Restore compare_train.py before running the training comparison")
+        spec.update(
+            runtime_image=IMAGE,
+            command=["/opt/conda/bin/python3", "train.py"],
+            inputs={"train.py": script.read_bytes()},
+            expected_seconds=75,
+            timeout_seconds=135,
+            min_disk_gib=24,
+        )
+    return spec
 
 
-def measure(run):
+def verified_result(check, train):
+    if not isinstance(check, dict) or type(check.get("count")) is not int or check["count"] != 1:
+        raise ValueError("Expected one CUDA device")
+    gpu = check.get("gpu")
+    if not isinstance(gpu, str) or not gpu.strip():
+        raise ValueError("Missing GPU name")
+    if not train and check.keys().isdisjoint({"updates", "loss", "duration"}):
+        return {"gpu": gpu}
+    updates, loss, duration = check["updates"], check["loss"], check["duration"]
+    if (type(updates) is not int or updates < 100 or updates % 100
+            or type(loss) not in (int, float) or not math.isfinite(loss) or loss < 0
+            or type(duration) not in (int, float) or not math.isfinite(duration) or duration < 65):
+        raise ValueError("Invalid training result")
+    return {"gpu": gpu, "updates": updates, "loss": loss, "duration": duration}
+
+
+def measure(run, *, train=False):
     receipt = run.wait(timeout=2000)
     item = next(iter(receipt.get("items", [])), {})
     choice = item.get("choice") or {}
     start, end = receipt.get("submitted_at"), receipt.get("finished_at")
+    started = receipt.get("started_at")
     row = {
         "id": str(run.id),
         "provider": choice.get("provider"),
@@ -51,22 +83,28 @@ def measure(run):
         "image": receipt.get("resolved_image"),
         "state": receipt["state"],
         "reason": receipt.get("reason") or item.get("failure_reason"),
+        "failure_stage": item.get("failure_stage"),
+        "failure_reason": item.get("failure_reason"),
+        "retries": item.get("retries"),
+        "restart_count": receipt.get("restart_count"),
+        "submission_queue_seconds": started - start if None not in (start, started) else None,
+        "queue_wait_seconds": item.get("queue_wait_seconds"),
         "ready_seconds": item.get("ready_seconds"),
         "command_seconds": item.get("command_seconds"),
+        "command_duration_seconds": item.get("command_duration_seconds"),
         "submitted_to_settled_seconds": end - start if None not in (start, end) else None,
         "cleanup": receipt.get("cleanup"),
         "billing": receipt.get("billing"),
+        "lease_charges": receipt.get("lease_charges"),
         "dev_charged_usd": receipt.get("charged_usd") if receipt.get("billing") == "settled" else None,
         "verified": False,
     }
     if receipt["state"] == "completed":
         try:
             check = json.loads(run.outputs()["check.json"])
-            row["verified"] = (
-                isinstance(check, dict) and check.get("count") == 1
-                and isinstance(check.get("gpu"), str) and bool(check["gpu"].strip())
-            )
-        except (DorbitError, httpx.HTTPError, KeyError, ValueError) as exc:
+            row.update(verified_result(check, train))
+            row["verified"] = True
+        except (DorbitError, httpx.HTTPError, KeyError, OverflowError, ValueError) as exc:
             row["output_error"] = type(exc).__name__
     return row
 
@@ -77,22 +115,27 @@ def main(argv=None):
     init = actions.add_parser("init", help="Reserve a local ID for one trial")
     init.add_argument("provider", choices=PROVIDERS)
     init.add_argument("--trial", type=int, default=1)
+    init.add_argument("--train", action="store_true", help="Use a separate ID for training")
     for name in ("preview", "submit"):
         p = actions.add_parser(name)
         p.add_argument("provider", choices=PROVIDERS)
         if name == "submit":
             p.add_argument("id", type=UUID)
-        p.add_argument("--image", default=IMAGE, help="Public Dorbit-compatible image pinned by digest")
+        workload = p.add_mutually_exclusive_group()
+        workload.add_argument("--train", action="store_true", help="Train for 65 seconds on the pinned image")
+        workload.add_argument("--image", help="Public image digest for the CUDA check")
         p.add_argument("--model", help="Optional canonical GPU identifier")
         p.add_argument("--max-hourly-usd", default="1.50")
         p.add_argument("--max-total-usd", default="1.00")
     report = actions.add_parser("report", help="Wait for each saved ID and compare final receipts")
     report.add_argument("ids", type=UUID, nargs="+")
+    report.add_argument("--train", action="store_true", help="Require training metrics for every Run")
     args = parser.parse_args(argv)
     if args.action == "init":
         if args.trial < 1:
             parser.error("Use a positive trial number")
-        print(ticket(f"compare-{args.provider}", args.trial))
+        prefix = "compare-train" if args.train else "compare"
+        print(ticket(f"{prefix}-{args.provider}", args.trial))
         return 0
 
     runs = Client(DEV, dev_key(parser), timeout=90).runs
@@ -100,7 +143,7 @@ def main(argv=None):
         failed = False
         for uid in args.ids:
             try:
-                row = measure(runs.get(uid))
+                row = measure(runs.get(uid), train=args.train)
             except (TimeoutError, DorbitError, httpx.HTTPError, ValueError) as exc:
                 row = {"id": str(uid), "error": type(exc).__name__,
                        "hint": "Check status. Waiting never cancels a Run."}
@@ -109,6 +152,8 @@ def main(argv=None):
                            and row.get("dev_charged_usd") is not None)
         return int(failed)
 
+    if args.image is None:
+        args.image = IMAGE
     if not re.fullmatch(r"[a-zA-Z0-9._/:-]+@sha256:[0-9a-f]{64}", args.image):
         parser.error("Pass a public image pinned by SHA-256 digest")
     spec = job(args)
@@ -122,7 +167,8 @@ def main(argv=None):
         raise SystemExit("No matching preview. Review the provider, budget and account access.")
     print(f"Submitting {args.id} on {args.provider} (USD {args.max_total_usd} cap)", flush=True)
     run = runs.submit(run_id=args.id, **spec)
-    print(f"Accepted {run.id}. Run python compare.py report {run.id}")
+    flag = " --train" if args.train else ""
+    print(f"Accepted {run.id}. Run python compare.py report {run.id}{flag}")
     return 0
 
 

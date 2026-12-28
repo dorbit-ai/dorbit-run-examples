@@ -5,7 +5,7 @@ Train a small PyTorch model on a remote GPU, disconnect and retrieve the result 
 | Example | What to try |
 | --- | --- |
 | [Quickstart](quickstart.py) | Run [linear regression](train.py) on synthetic data. Only `train.py` is sent as input. |
-| [Compare clouds](#compare-clouds) | Preview the same CUDA check on different providers, then compare startup time and settled charges by Run ID. |
+| [Compare clouds](#compare-clouds) | Compare startup time and settled charges by Run ID for a CUDA check or a [65-second PyTorch training loop](#compare-training-runs). |
 | [Collect scores as commands finish](outputs.py) | Compare five learning rates on two GPUs and [follow early results](#collect-scores-as-commands-finish). |
 | [Guard benchmark](GUARD.md) | Upload a multi-file MuJoCo Warp project, compare learning rates, reuse setup or request parallel jobs. Guard uses Vast RTX 5090 GPUs. |
 | [Input staging](STAGING.md#preview-for-free) | Compare repeated uploads on Vast or RunPod. Try `python staging.py preview --provider runpod` for a free preview. |
@@ -132,9 +132,35 @@ python compare.py report "$H" "$S"
 
 Pass only IDs you submitted. The report waits up to 2,000 seconds per ID. A local timeout leaves the job running. Repeat the report or request a stop with `python quickstart.py cancel "$H"` using the relevant ID. Each line includes the actual selection when available, the state and the final Dorbit dev charge in USD once settled. A missing charge is unknown. The underlying provider invoice is separate.
 
+- `submission_queue_seconds` measures acceptance until the worker starts handling the Run. `queue_wait_seconds` is the separate scheduling wait when reported for the job.
 - `ready_seconds` and `command_seconds` measure job start to GPU readiness and command dispatch, respectively.
+- `failure_stage`, `failure_reason` and `retries` show where work stopped and how many retries the job recorded. `restart_count` counts restarts from a checkpoint.
+- `lease_charges` lists each lease’s charge, including failed attempts when billed. Use `dev_charged_usd` for the settled total. Missing values mean the measurement is unavailable.
 - `submitted_to_settled_seconds` measures server acceptance through cleanup and settlement. It excludes local requests before acceptance and the final download to your machine.
 - `verified` requires a successful Run and a checksum-verified result reporting one CUDA device. Keep failed trials when comparing reliability.
+
+### Compare training runs
+
+Use `--train` for a fixed-duration synthetic workload. The client uploads [compare_train.py](compare_train.py) as `train.py` and runs it with the pinned PyTorch image. Each Run requests one GPU and at least 24 GiB of disk, with a 75-second work estimate and a 135-second execution limit. The example uses the same hourly and total caps as the CUDA check above. It keeps a separate local ID for each provider, trial number and workload.
+
+Start with a free preview. Replace `hyperstack` with another available provider for a second trial. Review the selected model, credit hold and limits before continuing.
+
+```bash
+CLOUD=hyperstack
+python compare.py preview "$CLOUD" --train
+T=$(python compare.py init "$CLOUD" --train)
+```
+
+**The following submit starts a paid training Run.** The report accepts multiple IDs, for example `python compare.py report "$T" "$OTHER_ID" --train`. Passing `--train` to the report requires valid training metrics for each ID.
+
+```bash
+python compare.py submit "$CLOUD" "$T" --train
+python compare.py report "$T" --train
+```
+
+The model trains on synthetic data until at least 65 seconds have elapsed, checking time every 100 optimizer updates. The report shows the GPU name, `updates`, final measured `loss` and training-loop `duration` in seconds. Compare `updates / duration` for throughput. The loop excludes interpreter and model startup, which count toward `command_duration_seconds`.
+
+**Check the GPU models before comparing providers.** Different GPUs and CPUs can change throughput even with the same image and program. Restrict both previews and submissions with the same `--model` where possible, or group results by GPU model and report them separately. A fixed time budget allows different numbers of updates, so the final loss can differ.
 
 ## Collect scores as commands finish
 

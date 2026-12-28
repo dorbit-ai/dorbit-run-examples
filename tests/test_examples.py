@@ -1,5 +1,6 @@
 """Unpaid paths, clean error messages and retries using saved Run IDs."""
 
+import hashlib
 import json
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -220,3 +221,93 @@ def test_compare_reports_timeout_and_output_failure_without_new_runs(market, cap
     assert first["error"] == "TimeoutError"
     assert second["dev_charged_usd"] == "0.02" and not second["verified"]
     assert not quotes and not submissions
+
+
+def test_training_provider_trial_preserves_smoke_ids(market, capsys):
+    _, quotes, submissions = market
+    compare.main(["init", "hyperstack"])
+    smoke = UUID(capsys.readouterr().out.strip())
+    compare.main(["init", "hyperstack", "--train"])
+    uid = UUID(capsys.readouterr().out.strip())
+    assert smoke != uid
+    compare.main(["init", "hyperstack", "--train"])
+    assert str(uid) == capsys.readouterr().out.strip()
+    compare.main(["preview", "hyperstack", "--train"])
+    assert not submissions
+    spec = quotes[0]
+    assert spec["runtime_image"] == compare.IMAGE
+    assert spec["command"] == ["/opt/conda/bin/python3", "train.py"]
+    assert spec["outputs"] == ["check.json"]
+    assert list(spec["inputs"]) == ["train.py"]
+    source = spec["inputs"]["train.py"]
+    compile(source, "train.py", "exec")
+    # Keep the measured workload byte-for-byte reproducible.
+    assert hashlib.sha256(source).hexdigest() == (
+        "49e78b5078b3d7451e6bac9ae2568559e570b1a2c2c51af02db4e2fd29a27e3b"
+    )
+    assert spec["min_disk_gib"] == 24 and spec["max_launch_width"] == 1
+    assert spec["expected_seconds"] == 75 and spec["timeout_seconds"] == 135
+    compare.main(["submit", "hyperstack", str(uid), "--train"])
+    assert submissions == [(uid, spec)]
+    assert quotes[-1] == spec
+
+
+def test_compare_training_requires_pinned_image_and_smoke_remains_default(market):
+    _, quotes, submissions = market
+    with pytest.raises(SystemExit):
+        compare.main(["submit", "salad", str(uuid4()), "--train", "--image", compare.IMAGE])
+    assert not submissions and not quotes
+    smoke = compare.job(SimpleNamespace(
+        provider="salad", image=compare.IMAGE, model=None, max_hourly_usd="1.50", max_total_usd="1.00"
+    ))
+    assert "inputs" not in smoke and smoke["command"] == ["python3", "-c", compare.CHECK]
+
+
+def test_training_report_covers_queue_and_all_charges_on_failure(market, capsys):
+    runs, _, submissions = market
+    charges = [
+        {"charged_usd": "0.01", "billed_seconds": 60, "hourly_usd": "0.60"},
+        {"charged_usd": "0.04", "billed_seconds": 120, "hourly_usd": "1.20"},
+    ]
+    summary = {"count": 1, "gpu": "test GPU", "loss": 0.124, "updates": 2000, "duration": 65.2}
+    item = {
+        "queue_wait_seconds": 2, "ready_seconds": 11, "command_seconds": 14,
+        "command_duration_seconds": 69, "retries": 1,
+    }
+    receipt = {
+        "state": "completed", "items": [item], "lease_charges": charges,
+        "submitted_at": 10, "started_at": 13, "finished_at": 100,
+        "charged_usd": "0.05", "cleanup": "confirmed", "billing": "settled",
+    }
+    run = SimpleNamespace(
+        id=uuid4(), wait=lambda **kw: receipt,
+        outputs=lambda: {"check.json": json.dumps(summary).encode()},
+    )
+    runs.get = {run.id: run}.__getitem__
+    assert compare.main(["report", str(run.id), "--train"]) == 0
+    row = json.loads(capsys.readouterr().out)
+    for key in ("gpu", "loss", "updates", "duration"):
+        assert row[key] == summary[key]
+    assert row["verified"] and row["command_duration_seconds"] == 69
+    item.update(failure_stage="output_collection", failure_reason="upload_failed")
+    receipt.update(state="failed", reason="partial_result")
+    assert compare.main(["report", str(run.id)]) == 1
+    row = json.loads(capsys.readouterr().out)
+    assert row["reason"] == "partial_result"
+    assert row["failure_stage"] == "output_collection" and row["failure_reason"] == "upload_failed"
+    assert row["submission_queue_seconds"] == 3 and row["queue_wait_seconds"] == 2
+    assert row["retries"] == 1 and row["lease_charges"] == charges
+    assert row["dev_charged_usd"] == "0.05" and not row["verified"]
+    assert not submissions
+
+
+@pytest.mark.parametrize("bad", [{"duration": 1}, {"loss": float("nan")}, {"updates": 101}, {}])
+def test_incomplete_or_invalid_training_metrics_cannot_verify(bad):
+    check = {"count": 1, "gpu": "test GPU"}
+    if bad:
+        check.update({"duration": 65, "updates": 200, "loss": 1} | bad)
+    run = SimpleNamespace(
+        id=uuid4(), wait=lambda **kw: {"state": "completed"},
+        outputs=lambda: {"check.json": json.dumps(check).encode()},
+    )
+    assert not compare.measure(run, train=True)["verified"]
