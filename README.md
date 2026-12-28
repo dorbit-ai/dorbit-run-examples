@@ -30,7 +30,7 @@ python -m pip install -r requirements.txt &&
 python -c 'from dorbit import Client; from importlib.metadata import version; print(version("dorbit"), hasattr(Client, "runs"))'
 ```
 
-Expect `0.2.0a6 True`. To try a local operation, run `python quickstart.py init`. It prints a UUID and saves it under `results/ids/`. Running the same command again returns the same ID. No GPU is rented. You can also run the [offline tests](#offline-tests).
+Expect `0.2.0a7 True`. To try a local operation, run `python quickstart.py init`. It prints a UUID and saves it under `results/ids/`. Running the same command again returns the same ID. No GPU is rented. You can also run the [offline tests](#offline-tests).
 
 ### Configure dev access
 
@@ -92,7 +92,7 @@ To request a stop use `python quickstart.py cancel "$RID"`. Check status until c
 
 ## Reference
 
-[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/55e802ed983d2afb71da4191df69e84003bb0e44/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/55e802ed983d2afb71da4191df69e84003bb0e44/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/55e802ed983d2afb71da4191df69e84003bb0e44/openapi/gpu-lease.openapi.yaml)
+[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/ede75b39ea60e6e3854a2a9d68ff411988f2673a/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/ede75b39ea60e6e3854a2a9d68ff411988f2673a/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/ede75b39ea60e6e3854a2a9d68ff411988f2673a/openapi/gpu-lease.openapi.yaml)
 
 ## Offline tests
 

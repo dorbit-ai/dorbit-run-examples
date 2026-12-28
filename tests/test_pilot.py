@@ -458,3 +458,19 @@ def test_five_rates_on_two_gpus_verify_by_task_index():
     assert (run.folder(0) / "policy-4.f32").is_file()
     del files["results/metrics-3.json"]
     assert pilot.fetch(Run([files], name="guard-pool-30")) == 1
+
+
+def test_five_rates_on_single_gpu_leases_use_the_same_work():
+    split = pilot.workload("split", 30)
+    pool = pilot.workload("pool", 30)
+    for field in ("commands", "inputs", "runtime_image", "setup", "max_total_usd",
+                  "expected_seconds", "max_launch_width", "models"):
+        assert split[field] == pool[field]
+    assert split["gpu_count"] == 1 and split["max_parallel"] == 2
+    assert split["max_hourly_usd"] == "1.40"
+    ids = [uuid4(), uuid4()]
+    files = [outputs(float(rate), setup=ids[i % 2]) for i, rate in enumerate(pilot.POOL_RATES)]
+    assert pilot.fetch(Run(files, name="guard-split-30")) == 0
+    incomplete = [files[0], {}, {}, files[3], {}]
+    assert pilot.fetch(Run(incomplete, name="guard-split-30")) == 1
+    assert pilot.fetch(Run(files[::-1], name="guard-split-30")) == 1

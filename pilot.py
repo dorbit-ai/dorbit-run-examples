@@ -20,7 +20,7 @@ from sample import guard
 
 ROOT = Path(__file__).resolve().parent
 EXPECTED = json.loads((ROOT / "inputs.json").read_text())
-CASES = ("timed", "smoke", "stable", "economy", "budget", "shared", "parallel", "dual", "pool")
+CASES = ("timed", "smoke", "stable", "economy", "budget", "shared", "parallel", "dual", "pool", "split")
 RATES = ("0.0003", "0.00015")
 POOL_RATES = (*RATES, "0.0002", "0.00025", "0.0001")
 PYTHON = "/opt/conda/bin/python3"
@@ -93,7 +93,13 @@ def workload(case, iterations, image=IMAGE):
         ]
 
     dual = case in ("dual", "pool")
-    rates = POOL_RATES if case == "pool" else RATES if case in ("shared", "parallel", "dual") else RATES[:1]
+    comparison = case in ("pool", "split")
+    if comparison:
+        rates = POOL_RATES
+    elif case in ("shared", "parallel", "dual"):
+        rates = RATES
+    else:
+        rates = RATES[:1]
     return {
         "name": condition(case, iterations, image),
         "project": ROOT / "sample",
@@ -106,7 +112,8 @@ def workload(case, iterations, image=IMAGE):
         "models": ["RTX5090_PCIE_32GB"],
         "clouds": ["vast"],
         "gpu_count": 2 if dual else 1,
-        "max_parallel": 1 if case == "shared" else 2 if case == "parallel" else 3,
+        "max_parallel": 1 if case == "shared" else 2 if case == "parallel" or comparison else 3,
+        **({"max_launch_width": 3} if comparison else {}),
         "min_disk_gib": 32,
         "startup_premium_pct": 0 if case == "economy" else "fastest",
         "require_full_probe": "consecutive" if case == "stable" else True,
@@ -114,13 +121,14 @@ def workload(case, iterations, image=IMAGE):
         if case in ("economy", "budget")
         else "2.80"
         if dual
-        else "1.50",
+        else "1.40" if case == "split" else "1.50",
         "max_total_usd": {
             "economy": "2.80",
             "budget": "2.80",
             "parallel": "1.50",
             "dual": "1.00",
             "pool": "1.50",
+            "split": "1.50",
         }.get(case, "0.80"),
     }
 
@@ -257,8 +265,8 @@ def fetch(run, index=None):
         f"Run {run.id} {status['state']} ({name if known else 'unknown or conflicting condition'})"
     )
     items = status.get("items", [])
-    expected = 2 if case in ("shared", "parallel") else 1
-    rates = POOL_RATES if case == "pool" else RATES
+    rates = POOL_RATES if case in ("pool", "split") else RATES
+    expected = len(rates) if case in ("shared", "parallel", "split") else 1
     task_count = len(rates) if case in ("pool", "dual") else 1
     allowed = {"setup-id.txt"} | {
         filename for task in range(task_count)
@@ -327,7 +335,9 @@ def fetch(run, index=None):
                 print(
                     f"Verified job {i}, task {task} learning_rate={rate}, iterations={count}."
                 )
-    if len(proofs) == 2:
+    if case == "split" and proofs:
+        print(f"Distinct setup IDs observed: {len(set(proofs.values()))}.")
+    elif set(proofs) == {0, 1}:
         reused = proofs[0] == proofs[1]
         print("Shared setup ID verified." if reused else "Distinct setup IDs observed.")
         if items[1].get("shared_setup_reused") and not reused:
