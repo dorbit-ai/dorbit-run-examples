@@ -104,14 +104,25 @@ def test_shared_debug_separates_ids_and_task_logs(monkeypatch, capsys):
     assert capsys.readouterr().out == "stderr task 1"
 
 
+@pytest.mark.parametrize("provider", ["salad", "hyperstack"])
+@pytest.mark.parametrize("action", ["init", "preview", "submit"])
+def test_compare_rejects_unsupported_clouds_before_work(action, provider, monkeypatch):
+    monkeypatch.setattr(compare, "Client", lambda *a, **k: pytest.fail("created a client"))
+    monkeypatch.setattr(compare, "ticket", lambda *a, **k: pytest.fail("reserved a trial ID"))
+    args = [action, provider] + ([str(uuid4())] if action == "submit" else [])
+    with pytest.raises(SystemExit) as error:
+        compare.main(args)
+    assert error.value.code == 2
+
+
 def test_compare_tracks_ids_by_provider_and_trial(capsys):
     def allocated(provider, trial=1):
         compare.main(["init", provider, "--trial", str(trial)])
         return UUID(capsys.readouterr().out.strip())
 
-    first = allocated("hyperstack")
-    assert first == allocated("hyperstack")
-    assert len({first, allocated("salad"), allocated("hyperstack", 2)}) == 3
+    first = allocated("runpod")
+    assert first == allocated("runpod")
+    assert len({first, allocated("vast"), allocated("runpod", 2)}) == 3
 
 
 @pytest.fixture
@@ -149,7 +160,7 @@ def test_compare_identical_smoke_commands_and_one_explicit_submit(market):
     compile(quotes[0]["command"][2], "<gpu-check>", "exec")
     uid = uuid4()
     options = ["--model", "RTX5090_PCIE_32GB", "--max-total-usd", "1.20"]
-    assert compare.main(["submit", "salad", str(uid), *options]) == 0
+    assert compare.main(["submit", "vast", str(uid), *options]) == 0
     assert quotes[-1]["models"] == ["RTX5090_PCIE_32GB"]
     assert quotes[-1]["max_total_usd"] == "1.20"
     assert submissions == [(uid, quotes[-1])]
@@ -159,7 +170,7 @@ def test_compare_identical_smoke_commands_and_one_explicit_submit(market):
     {"compatible": False},
     {"admission_blocker": "credit"},
     {"choices": []},
-    {"choices": [{"provider": "hyperstack"}, {"provider": "vast"}]},
+    {"choices": [{"provider": "runpod"}, {"provider": "vast"}]},
     {"resolved_image": "a different image"},
 ])
 def test_compare_requires_matching_quote_before_spending(market, change):
@@ -167,7 +178,7 @@ def test_compare_requires_matching_quote_before_spending(market, change):
     original = runs.preview
     runs.preview = lambda **spec: original(**spec) | change
     with pytest.raises(SystemExit, match="No matching preview"):
-        compare.main(["submit", "hyperstack", str(uuid4())])
+        compare.main(["submit", "runpod", str(uuid4())])
     assert not submissions
 
 
@@ -179,7 +190,7 @@ def test_compare_keeps_failures_and_distinguishes_settled_charge(market, capsys)
         )
 
     success = run({
-        "items": [{"choice": {"provider": "hyperstack", "model": "TEST"},
+        "items": [{"choice": {"provider": "runpod", "model": "TEST"},
                    "ready_seconds": 28, "command_seconds": 30}],
         "submitted_at": 50, "finished_at": 88, "state": "completed",
         "cleanup": "confirmed", "billing": "settled", "charged_usd": "0.01",
@@ -225,14 +236,14 @@ def test_compare_reports_timeout_and_output_failure_without_new_runs(market, cap
 
 def test_training_provider_trial_preserves_smoke_ids(market, capsys):
     _, quotes, submissions = market
-    compare.main(["init", "hyperstack"])
+    compare.main(["init", "runpod"])
     smoke = UUID(capsys.readouterr().out.strip())
-    compare.main(["init", "hyperstack", "--train"])
+    compare.main(["init", "runpod", "--train"])
     uid = UUID(capsys.readouterr().out.strip())
     assert smoke != uid
-    compare.main(["init", "hyperstack", "--train"])
+    compare.main(["init", "runpod", "--train"])
     assert str(uid) == capsys.readouterr().out.strip()
-    compare.main(["preview", "hyperstack", "--train"])
+    compare.main(["preview", "runpod", "--train"])
     assert not submissions
     spec = quotes[0]
     assert spec["runtime_image"] == compare.IMAGE
@@ -247,7 +258,7 @@ def test_training_provider_trial_preserves_smoke_ids(market, capsys):
     )
     assert spec["min_disk_gib"] == 24 and spec["max_launch_width"] == 1
     assert spec["expected_seconds"] == 75 and spec["timeout_seconds"] == 135
-    compare.main(["submit", "hyperstack", str(uid), "--train"])
+    compare.main(["submit", "runpod", str(uid), "--train"])
     assert submissions == [(uid, spec)]
     assert quotes[-1] == spec
 
@@ -255,10 +266,10 @@ def test_training_provider_trial_preserves_smoke_ids(market, capsys):
 def test_compare_training_requires_pinned_image_and_smoke_remains_default(market):
     _, quotes, submissions = market
     with pytest.raises(SystemExit):
-        compare.main(["submit", "salad", str(uuid4()), "--train", "--image", compare.IMAGE])
+        compare.main(["submit", "vast", str(uuid4()), "--train", "--image", compare.IMAGE])
     assert not submissions and not quotes
     smoke = compare.job(SimpleNamespace(
-        provider="salad", image=compare.IMAGE, model=None, max_hourly_usd="1.50", max_total_usd="1.00"
+        provider="vast", image=compare.IMAGE, model=None, max_hourly_usd="1.50", max_total_usd="1.00"
     ))
     assert "inputs" not in smoke and smoke["command"] == ["python3", "-c", compare.CHECK]
 
@@ -331,7 +342,7 @@ def test_compare_reports_api_code_without_remote_message(market, capsys):
 def test_compare_declines_mismatched_gpu(market):
     runs, _, submissions = market
     preview = runs.preview
-    runs.preview = lambda **s: preview(**s) | {"choices": [{"provider": "salad", "model": "other"}]}
+    runs.preview = lambda **s: preview(**s) | {"choices": [{"provider": "vast", "model": "other"}]}
     with pytest.raises(SystemExit, match="No matching preview"):
-        compare.main(["submit", "salad", str(uuid4()), "--model", "RTX5090_PCIE_32GB"])
+        compare.main(["submit", "vast", str(uuid4()), "--model", "RTX5090_PCIE_32GB"])
     assert not submissions

@@ -37,7 +37,7 @@ python -m pip install -r requirements.txt &&
 python -c 'from dorbit import Client; from importlib.metadata import version; print(version("dorbit"), hasattr(Client, "runs"))'
 ```
 
-Expect `0.2.0a10 True`. If you are updating an existing checkout, pull the latest changes and run `python -m pip install --upgrade -r requirements.txt` in your environment. To try a local operation, run `python quickstart.py init`. It prints a UUID and saves it under `results/ids/`. Running the same command again returns the same ID. No GPU is rented. You can also run the [offline tests](#offline-tests).
+Expect `0.2.0a11 True`. If you are updating an existing checkout, pull the latest changes and run `python -m pip install --upgrade -r requirements.txt` in your environment. To try a local operation, run `python quickstart.py init`. It prints a UUID and saves it under `results/ids/`. Running the same command again returns the same ID. No GPU is rented. You can also run the [offline tests](#offline-tests).
 
 ### Configure dev access
 
@@ -101,13 +101,13 @@ To request a stop use `python quickstart.py cancel "$RID"`. Check status until c
 
 With [dev access](#configure-dev-access), use [compare.py](compare.py) to test one provider at a time. Each provider sees the same command, one GPU, one launch candidate at a time, and the same pinned public PyTorch 2.8.0 CUDA 12.8 image. The command initializes CUDA, queries the GPU name and returns a small JSON file. It measures startup and result delivery. For training speed, use a representative training job.
 
-The SDK accepts `clouds=["hyperstack"]` or `clouds=["salad"]` on both `runs.preview` and `runs.submit`. Omitting the option keeps the dev defaults, Vast and RunPod. Hyperstack and SaladCloud require explicit selection and account access. Managed Runs availability depends on the deployment, budget and current inventory. Use only public or synthetic data. SaladCloud uses distributed hosts that can disconnect. Use one GPU, a public image and no secrets or SSH debugging. Provider-local [input staging](STAGING.md) applies to eligible Vast and RunPod hosts.
+Pass `clouds=["vast"]` or `clouds=["runpod"]` to both `runs.preview` and `runs.submit` to restrict a Run to one provider. Omitting the option keeps the dev defaults, Vast and RunPod. Use only public or synthetic data. Provider-local [input staging](STAGING.md) applies to eligible Vast and RunPod hosts.
 
-These previews are free. Change the provider to `vast` or `runpod` for a baseline. The script accepts `lambda` on deployments that enable it.
+These previews are free. The script also accepts `lambda` on deployments that enable it.
 
 ```bash
-python compare.py preview hyperstack
-python compare.py preview salad
+python compare.py preview vast
+python compare.py preview runpod
 ```
 
 Review the offers and credit holds. If either preview fails or shows no compatible offers, skip that provider. To constrain hardware, pass the same `--model` identifier to preview and submit on each provider. Otherwise the GPU models can differ. You can also pass a fully qualified public `--image` pinned by SHA-256 digest. It must support Dorbit, `python3`, CUDA and `nvidia-smi`.
@@ -115,22 +115,22 @@ Review the offers and credit holds. If either preview fails or shows no compatib
 **Each submit below authorizes one paid Run with a USD 1.00 total cap and USD 1.50 hourly cap.** The script previews the request again before submitting. The caps apply per Run. Use the same options for preview and submit if you change `--max-hourly-usd` or `--max-total-usd`.
 
 ```bash
-H=$(python compare.py init hyperstack)
-python compare.py submit hyperstack "$H"
+VAST_ID=$(python compare.py init vast)
+python compare.py submit vast "$VAST_ID"
 ```
 
 ```bash
-S=$(python compare.py init salad)
-python compare.py submit salad "$S"
+RUNPOD_ID=$(python compare.py init runpod)
+python compare.py submit runpod "$RUNPOD_ID"
 ```
 
-Recover the same IDs by repeating `init` in the same directory. Use `--trial 2` on `init` only for a new comparison. After a lost reply, check `python quickstart.py status "$H"` or `python quickstart.py status "$S"` before retrying with identical settings.
+Recover the same IDs by repeating `init` in the same directory. Use `--trial 2` on `init` only for a new comparison. After a lost reply, check `python quickstart.py status "$VAST_ID"` or `python quickstart.py status "$RUNPOD_ID"` before retrying with identical settings.
 
 ```bash
-python compare.py report "$H" "$S"
+python compare.py report "$VAST_ID" "$RUNPOD_ID"
 ```
 
-Pass only IDs you submitted. The report waits up to 2,000 seconds per ID. A local timeout leaves the job running. Repeat the report or request a stop with `python quickstart.py cancel "$H"` using the relevant ID. Keep a record of the requested cloud for each ID. A failure before selection can leave `provider` and `model` empty. Each line includes the actual selection when available, the state and the final Dorbit dev charge in USD once settled. A missing charge is unknown. The underlying provider invoice is separate.
+Pass only IDs you submitted. The report waits up to 2,000 seconds per ID. A local timeout leaves the job running. Repeat the report or request a stop with `python quickstart.py cancel "$VAST_ID"` using the relevant ID. Keep a record of the requested cloud for each ID. A failure before selection can leave `provider` and `model` empty. Each line includes the actual selection when available, the state and the final Dorbit dev charge in USD once settled. A missing charge is unknown. The underlying provider invoice is separate.
 
 - `submission_queue_seconds` measures acceptance until the worker starts handling the Run. `queue_wait_seconds` is the separate scheduling wait when reported for the job.
 - `ready_seconds` and `command_seconds` measure job start to GPU readiness and command dispatch, respectively.
@@ -143,10 +143,10 @@ Pass only IDs you submitted. The report waits up to 2,000 seconds per ID. A loca
 
 Use `--train` for a fixed-duration synthetic workload. The client uploads [compare_train.py](compare_train.py) as `train.py` and runs it with the pinned PyTorch image. Each Run requests one GPU and at least 24 GiB of disk, with a 75-second work estimate and a 135-second execution limit. The example uses the same hourly and total caps as the CUDA check above. It keeps a separate local ID for each provider, trial number and workload.
 
-Start with a free preview. Replace `hyperstack` with another available provider for a second trial. Review the selected model, credit hold and limits before continuing.
+Start with a free preview. Replace `vast` with `runpod` for a second trial. Review the selected model, credit hold and limits before continuing.
 
 ```bash
-CLOUD=hyperstack
+CLOUD=vast
 python compare.py preview "$CLOUD" --train
 T=$(python compare.py init "$CLOUD" --train)
 ```

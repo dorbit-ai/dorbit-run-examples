@@ -12,7 +12,7 @@ from dorbit import Client, DorbitError
 
 from common import DEV, dev_key, ticket
 
-PROVIDERS = ("vast", "runpod", "lambda", "hyperstack", "salad")
+PROVIDERS = ("vast", "runpod", "lambda")
 # Public PyTorch 2.8.0, CUDA 12.8, r2. The smoke check also runs on smaller images.
 IMAGE = "docker.io/dorbitai/run-base@sha256:29227597c7c906ef3d3feca2c3e0c46d9bed7e649c584674f2e89427bf5809b0"
 CHECK = """import ctypes, json, pathlib, subprocess
