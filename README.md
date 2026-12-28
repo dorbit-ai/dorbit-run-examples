@@ -134,7 +134,7 @@ Reconnect with `python recovery.py --follow "$RID"` to wait without submitting a
 
 ## Reference
 
-[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/e6705a454d8d2559d09afec0438e3f02d29afd48/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/e6705a454d8d2559d09afec0438e3f02d29afd48/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/e6705a454d8d2559d09afec0438e3f02d29afd48/openapi/gpu-lease.openapi.yaml)
+[SDK guide](https://github.com/dorbit-ai/dorbit-sdk/blob/6ff6b8a07996996f229a5ef643bc5632bbcab192/MANAGED_RUNS.md) · [Python API reference](https://github.com/dorbit-ai/dorbit-sdk/blob/6ff6b8a07996996f229a5ef643bc5632bbcab192/MANAGED_RUNS_REFERENCE.md) · [OpenAPI](https://github.com/dorbit-ai/dorbit-sdk/blob/6ff6b8a07996996f229a5ef643bc5632bbcab192/openapi/gpu-lease.openapi.yaml)
 
 ## Offline tests
 

@@ -43,6 +43,8 @@ python staging.py submit "$FIRST" --size-mib 512 --retention 3600 &&
 python staging.py wait "$FIRST"
 ```
 
+Before you repeat, run `python staging.py list`. Check the `s3` entry and its `expires_at` time. The requested hour starts at submission. A subsequent use cannot extend it.
+
 **3. Reuse the same large files on a new lease.** Look for `cache_outcome: hit` and `verified_cache_bytes`. A different location may seed another copy.
 
 ```bash
@@ -62,7 +64,7 @@ If `wait_reason` is `hourly_cap`, the preview found offers that meet the other p
 For example, if the lowest price observed was USD 1.534348/hour and USD 1.54/hour is acceptable, try a second free preview.
 
 ```sh
-python staging.py preview --provider runpod --max-hourly-usd 1.54
+python staging.py preview --size-mib 512 --provider runpod --max-hourly-usd 1.54
 ```
 
 To use the new cap for a paid Run, pass the same options to `submit` with a fresh trial ID. The USD 0.80 total limit still applies. If a higher hourly cap would require a reservation above that total, the preview reports `no_affordable_plan`. Lower the hourly cap to reduce the required reservation. Waiting alone will not change this limit. If the preview has no choices, wait and preview again or try another provider.
